@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tập đọc lớp 1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Bố cục: một cột hẹp như trang vở ô li; chữ đọc rất to, nút micro là điểm nhấn duy nhất. */
+:root{
+  --paper:#f3f8fd; --line:#d8e6f3; --ink:#1b2a4a; --muted:#566684; --card:#ffffff; --edge:#c9d9ea;
+  --accent:#2d59e8; --accent-ink:#ffffff; --margin:#e5484d;
+  --ok:#137a50; --ok-bg:#dcf4e8; --near:#8f5a00; --near-bg:#ffefc2; --bad:#bd2a33; --bad-bg:#fde3e4;
+  --font-ui:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-read:"Baloo 2","Be Vietnam Pro",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#111a2c; --line:#1d2a44; --ink:#e8eefc; --muted:#9fb0cf; --card:#1a2540; --edge:#2b3a5c;
+  --accent:#7d9cff; --accent-ink:#0d1630; --margin:#ff6b70;
+  --ok:#52d69c; --ok-bg:#12392b; --near:#f2b84a; --near-bg:#3b2e10; --bad:#ff8087; --bad-bg:#40191d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#111a2c; --line:#1d2a44; --ink:#e8eefc; --muted:#9fb0cf; --card:#1a2540; --edge:#2b3a5c;
+  --accent:#7d9cff; --accent-ink:#0d1630; --margin:#ff6b70;
+  --ok:#52d69c; --ok-bg:#12392b; --near:#f2b84a; --near-bg:#3b2e10; --bad:#ff8087; --bad-bg:#40191d; color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;font-family:var(--font-ui);color:var(--ink);background-color:var(--paper);
+  background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% 32px;line-height:1.5}
+.wrap{max-width:720px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--font-read);line-height:1.15;margin:0;text-wrap:balance}
+.brand{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.8rem;margin-bottom:18px;letter-spacing:.02em}
+.brand b{white-space:nowrap;color:var(--margin);font-family:var(--font-read);font-size:1.05rem;letter-spacing:0}
+.card{background:var(--card);border:1.5px solid var(--edge);border-radius:18px;padding:20px}
+.stack{display:flex;flex-direction:column;gap:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.between{justify-content:space-between}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn{background:var(--accent);color:var(--accent-ink);font-weight:700;border-radius:14px;padding:14px 22px;font-size:1.05rem;min-height:52px}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--edge)}
+.link{color:var(--accent);font-weight:600;padding:8px 4px;text-decoration:underline;text-underline-offset:3px}
+.muted{color:var(--muted)}
+.banner{background:var(--bad-bg);color:var(--bad);border-radius:12px;padding:12px 14px;font-size:.92rem;margin-bottom:14px}
+.note{background:var(--near-bg);color:var(--near);border-radius:12px;padding:10px 14px;font-size:.9rem}
+
+/* đăng nhập */
+.title{font-size:2.3rem;font-weight:800}
+.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.names button{border:1.5px solid var(--edge);border-radius:12px;padding:12px 8px;font-weight:600;background:var(--card);min-height:48px}
+.names button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+input[type=text]{width:100%;font:inherit;font-size:1.2rem;padding:14px 16px;border-radius:14px;border:1.5px solid var(--edge);background:var(--card);color:var(--ink)}
+label{font-weight:600}
+
+/* danh sách bài */
+.bai-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.bai{background:var(--card);border:1.5px solid var(--edge);border-radius:16px;display:flex;flex-direction:column;min-height:96px}
+.bai .go{padding:14px 12px 8px;text-align:left;display:flex;flex-direction:column;gap:6px;flex:1;border-radius:16px}
+.bai .go:hover{background:var(--line)}
+.bai .n{font-family:var(--font-read);font-weight:800;font-size:1.5rem;line-height:1}
+.bai .s{font-size:.85rem;color:var(--muted)}
+.bai.done{border-color:var(--ok)}
+.bai.done .s{color:var(--ok);font-weight:600}
+.bai .rkb{font-size:.82rem;padding:2px 12px 10px;text-align:left;align-self:flex-start}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:99px}
+.slider{position:relative;height:10px;border-radius:99px;background:var(--line);margin:8px 8px 4px}
+.slider i{display:block;height:100%;border-radius:99px;background:var(--ok)}
+.slider b{position:absolute;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:var(--card);border:4px solid var(--ok);box-shadow:0 2px 0 rgba(0,0,0,.15)}
+.btn.big{font-family:var(--font-read);font-size:2rem;font-weight:800;min-height:84px;border-radius:20px;box-shadow:0 6px 0 rgba(0,0,0,.18)}
+.rk{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.rk li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--paper);font-weight:500}
+.rk li.me{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.rk .pos{font-family:var(--font-read);font-weight:800;font-size:1.15rem;text-align:center}
+.rk .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rk .sc{font-variant-numeric:tabular-nums;font-weight:700}
+.rk li.p1 .pos{color:#d99a00}.rk li.p2 .pos{color:#7d8da6}.rk li.p3 .pos{color:#b8693a}
+.rk li.me .pos{color:inherit}
+.rk.pctlist li{grid-template-columns:30px 126px minmax(0,1fr) 44px}
+.rk.pctlist .bar{background:var(--line)}
+.rk li.me .bar{background:rgba(255,255,255,.3)}
+.rk li.me .bar i{background:var(--accent-ink)}
+.gap{text-align:center;color:var(--muted);letter-spacing:.3em;line-height:1}
+.mine{display:flex;flex-direction:column;gap:8px}
+
+/* bài đọc */
+.steps{display:flex;gap:6px}
+.steps div{flex:1;font-size:.8rem;padding:6px 8px;border-radius:10px;background:var(--line);color:var(--muted);text-align:center;font-weight:600}
+.steps div.on{background:var(--accent);color:var(--accent-ink)}
+.steps div.done{background:var(--ok-bg);color:var(--ok)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-family:var(--font-read);font-weight:700;font-size:1.05rem;padding:2px 12px;border-radius:99px;background:var(--line);color:var(--muted)}
+.chip.cur{background:var(--accent);color:var(--accent-ink)}
+.chip.ok{background:var(--ok-bg);color:var(--ok)}
+.chip.near{background:var(--near-bg);color:var(--near)}
+.chip.bad{background:var(--bad-bg);color:var(--bad)}
+.target{font-family:var(--font-read);font-weight:800;text-align:center;line-height:1.1;padding:28px 8px;font-size:clamp(3.4rem,18vw,6.5rem);word-break:keep-all}
+.target.phrase{font-size:clamp(2.6rem,13vw,4.8rem)}
+.feedback{min-height:64px;text-align:center}
+.verdict{display:inline-block;font-weight:700;border-radius:99px;padding:6px 16px}
+.verdict.ok{background:var(--ok-bg);color:var(--ok)}
+.verdict.near{background:var(--near-bg);color:var(--near)}
+.verdict.bad{background:var(--bad-bg);color:var(--bad)}
+.heard{font-size:.9rem;color:var(--muted);margin-top:6px}
+.micwrap{display:flex;flex-direction:column;align-items:center;gap:8px}
+.mic{width:104px;height:104px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 6px 0 rgba(0,0,0,.18)}
+.mic svg{width:46px;height:46px}
+.mic.live{background:var(--margin);color:#fff;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@media (prefers-reduced-motion:reduce){.mic.live{animation:none}}
+.miclabel{font-weight:600}
+.para{font-family:var(--font-read);font-weight:500;font-size:clamp(1.6rem,6.2vw,2.3rem);line-height:1.7}
+.para span{padding:0 3px;border-radius:6px}
+.para span.got{color:var(--accent)}
+.para span.ok{color:var(--ok)}
+.para span.near{background:var(--near-bg);color:var(--near)}
+.para span.bad{background:var(--bad-bg);color:var(--bad);text-decoration:underline wavy;text-underline-offset:5px}
+.live{font-size:.95rem;color:var(--muted);min-height:1.5em;text-align:center;font-style:italic}
+
+/* kết quả */
+.score{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.score .big{font-family:var(--font-read);font-weight:800;font-size:4.2rem;line-height:1}
+.score .of{font-size:1.4rem;color:var(--muted);font-weight:600}
+.pct{font-weight:700;font-size:1.15rem}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--edge);font-size:.95rem}
+th{color:var(--muted);font-weight:600;font-size:.8rem}
+td.num,th.num{text-align:right}
+.pill{display:inline-block;border-radius:99px;padding:3px 12px;font-size:.85rem;font-weight:700}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.pill.near{background:var(--near-bg);color:var(--near)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.82rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+
+<script>
+/* =====================  CẤU HÌNH CỦA GIÁO VIÊN  ===================== */
+const CONFIG = {
+  // Dán địa chỉ "Ứng dụng web" của Google Apps Script vào đây (xem HUONG_DAN.txt).
+  // Để trống thì app chạy chế độ thử: không gửi điểm đi đâu.
+  ENDPOINT: "https://script.google.com/macros/s/AKfycbxjuL8yI4P1uwCDVK9CNVIl4YogD6f8Pi6ud0lgnADi5VN8IlNrG0dqT4dLs8D3eUDy/exec",
+
+  // Danh sách tên 28 học sinh. Để trống thì học sinh tự gõ tên.
+  STUDENTS: ["Thiên An", "Bảo An", "Minh Anh", "Nhật Anh", "Lan Chi", "Hải Đăng", "Minh Đức", "Minh Hiếu", "Đức Hiệp", "Phúc Khang", "Hương Lam", "Khánh Linh", "Mai Linh", "Kim Ngân", "Quỳnh Như", "Tấn Phát", "Thiên Phúc", "Thanh Phương", "Anh Quân", "Đức Thịnh", "Minh Triết", "Cát Tường", "Khánh Vân", "Thảo Vy", "Khả Vy", "Như Ý", "Anh Tú", "Minh Trí"],
+
+  LANG: "vi-VN",
+  ITEM_ATTEMPTS: 2,      // số lần được đọc cho mỗi vần / mỗi từ (lấy lần tốt nhất)
+  PARA_ATTEMPTS: 2,      // số lần được đọc cả đoạn (lấy lần tốt nhất)
+  NOT_READ_BELOW: 0.25   // đúng dưới 25% số tiếng thì coi như "chưa đọc được" => 0 điểm đoạn
+};
+
+/* =====================  NỘI DUNG 10 BÀI  ===================== */
+const BAI = [
+ {van:["ip","ay","uôi","ai","ăm"], tu:["vâng lời","cột cờ","con công","lễ phép","bàn ghế"],
+  doan:"Nhà Dế Mèn bên đầm sen. Lá sen, búp sen đu đưa khi gió về. Mùa sen nở, đầm sen thật êm ả. Đó là chỗ cá cờ, cá rô nô đùa."},
+ {van:["eo","ân","iêm","ưng","ach"], tu:["cá chép","con nhện","bông súng","con trâu","cái chổi"],
+  doan:"Sáng sớm, bà ra sân hái rau. Giàn bầu sai trĩu quả. Đàn ong bay đến hút mật, tiếng vo ve thật vui tai. Bé đi theo bà, nhặt từng chiếc lá rụng."},
+ {van:["êt","uc","iu","anh","ăn"], tu:["cặp sách","màu sắc","búp măng","bánh chưng","chùm nhãn"],
+  doan:"Gà con rủ vịt con bắt sâu bọ và côn trùng có hại cho cây cối. No bụng, vịt con và gà con lại rủ nhau ra bờ ao chơi. Lúc đang chơi, gà con vô ý nên bị ngã xuống ao."},
+ {van:["ai","em","ung","ôm","ot"], tu:["măng tre","chôm chôm","cây dừa","lốp xe","máy bay"],
+  doan:"Sáng nay trời mát dịu. Bé Na theo mẹ ra chợ gần nhà. Mẹ mua bó rau cải, ít cà chua và vài quả na chín. Về đến cổng, Na nhanh tay xách túi giúp mẹ."},
+ {van:["em","iu","op","ông","yêu"], tu:["con chim","đồ chơi","lớp học","búp bê","đàn kiến"],
+  doan:"Chủ nhật, bố mẹ cho bé Hà về thăm quê nội. Bà nấu nhiều món ngon cho cả nhà ăn. Bé Hà rất vui khi được ra vườn nhặt rau giúp bà."},
+ {van:["em","ao","ot","inh","ưa"], tu:["quả chuông","thợ xây","công nhân","bác sĩ","rau xanh"],
+  doan:"Tấm và Cám là hai chị em cùng cha khác mẹ. Ngày kia, dì ghẻ bảo hai chị em ra đồng xúc tép. Tấm siêng năng bắt được giỏ đầy. Cám ham chơi chẳng bắt được gì."},
+ {van:["am","ui","anh","op","un"], tu:["ngõ nhỏ","củ sâm","chăm chỉ","tăm tre","bụi cỏ"],
+  doan:"Nhà bà có một khu vườn nhỏ. Trong vườn, bà trồng nhiều rau và hoa. Sáng nào bà cũng tưới nước, nhổ cỏ cho cây. Bé hay giúp bà chăm sóc khu vườn."},
+ {van:["ây","ang","iêm","anh","ươt"], tu:["sạch sẽ","làng xóm","bếp lửa","đèn điện","trồng cây"],
+  doan:"Lúc mới chào đời, chú công nhỏ chỉ có bộ lông tơ màu nâu gạch. Sau vài giờ, công đã có động tác xòe cái đuôi nhỏ xíu thành hình rẻ quạt."},
+ {van:["âu","oi","ang","iêp","ôn"], tu:["sân cỏ","tên lửa","bờ biển","con hạc","thợ lặn"],
+  doan:"Ngày lễ, mẹ cho Hà lên phố đi bộ. Ở phố có nhiều trò chơi vui lắm. Chỗ này, mấy bạn nhỏ chơi kéo co, chỗ kia hai chị lớn chơi nhảy dây."},
+ {van:["iêp","uông","iêt","ưc","am"], tu:["đàn gà","cành chanh","nhảy dây","lồng đèn","mầm giá"],
+  doan:"Ngày Tết, mẹ cho bé về quê thăm dì Hiền. Nhà dì có chú cún con rất đẹp. Bé vuốt ve nó suốt. Trưa, dì cuốn chả lá lốt cho bé ăn. Món chả dì làm vừa ngon vừa thơm."}
+];
+BAI.forEach(b=>{b.van=b.van.map(s=>s.normalize("NFC"));b.tu=b.tu.map(s=>s.normalize("NFC"));b.doan=b.doan.normalize("NFC");});
+
+const SEC = {
+  van: {label:"Vần",  title:"Câu 1 · Đọc vần",  max:1, hint:"Bấm micro rồi đọc to vần trên màn hình."},
+  tu:  {label:"Từ",   title:"Câu 2 · Đọc từ",   max:2, hint:"Bấm micro rồi đọc to từ trên màn hình."},
+  doan:{label:"Đoạn", title:"Câu 3 · Đọc đoạn", max:4, hint:"Bấm micro, đọc to cả đoạn, đọc xong bấm Dừng."}
+};
+const STEPS = ["van","tu","doan"];
+
+/* =====================  XỬ LÝ CHỮ & CHẤM ĐIỂM  ===================== */
+const TONE_MARKS = /[\u0300\u0301\u0303\u0309\u0323]/g; // huyền sắc ngã hỏi nặng; giữ â ê ô ă ơ ư
+const DIGITS = ["không","một","hai","ba","bốn","năm","sáu","bảy","tám","chín"];
+function norm(s){
+  return String(s||"").normalize("NFC").toLowerCase()
+    .replace(/\d/g,d=>" "+DIGITS[+d]+" ")
+    .replace(/[^\p{L}\p{M}\s]/gu," ").replace(/\s+/g," ").trim();
+}
+function toneless(w){ return w.normalize("NFD").replace(TONE_MARKS,"").normalize("NFC"); }
+const words = s => { const n = norm(s); return n ? n.split(" ") : []; };
+
+// So khớp từng tiếng: giống hệt = ok; chỉ khác dấu thanh = near (tính nửa lỗi); khác = bad.
+function align(T,H){
+  const n=T.length,m=H.length, SUB=20, TONE=10, DEL=20, INS=3;
+  const sc=(a,b)=>a===b?0:(toneless(a)===toneless(b)?TONE:SUB);
+  const D=Array.from({length:n+1},()=>new Array(m+1).fill(0));
+  for(let i=1;i<=n;i++)D[i][0]=i*DEL;
+  for(let j=1;j<=m;j++)D[0][j]=j*INS;
+  for(let i=1;i<=n;i++)for(let j=1;j<=m;j++){
+    D[i][j]=Math.min(D[i-1][j-1]+sc(T[i-1],H[j-1]),D[i-1][j]+DEL,D[i][j-1]+INS);
+  }
+  const st=new Array(n).fill("bad"); let i=n,j=m;
+  while(i>0||j>0){
+    if(i>0&&j>0&&D[i][j]===D[i-1][j-1]+sc(T[i-1],H[j-1])){
+      const c=sc(T[i-1],H[j-1]); st[i-1]=c===0?"ok":c===TONE?"near":"bad"; i--;j--;
+    } else if(i>0&&D[i][j]===D[i-1][j]+DEL){ st[i-1]="bad"; i--; }
+    else { j--; }
+  }
+  return {st,cost:D[n][m]};
+}
+
+// Vần không có dấu thanh, nên bỏ qua dấu thanh; chấp nhận cả khi máy nghe thành từ có thêm phụ âm đầu (ay -> hay).
+function gradeVan(target,alts){
+  const t=toneless(norm(target)).replace(/\s/g,"");
+  for(const a of alts){
+    const h=toneless(norm(a)).replace(/\s/g,"");
+    if(h===t || (h.length>t.length && h.length<=t.length+3 && h.endsWith(t)))
+      return {target,heard:a,status:"ok"};
+  }
+  return {target,heard:alts[0]||"",status:"bad"};
+}
+function gradePhrase(target,alts){
+  const T=words(target); let best=null;
+  for(const a of (alts.length?alts:[""])){
+    const r=align(T,words(a));
+    if(!best||r.cost<best.cost) best={cost:r.cost,heard:a,st:r.st};
+  }
+  return {target,heard:best.heard,words:T.map((w,i)=>({w,st:best.st[i]}))};
+}
+const credit = st => st==="ok"?1:st==="near"?.5:0;
+const round2 = x => Math.round(x*100)/100;
+
+function summarize(kind,results){
+  if(kind==="van"){
+    const total=results.length, correct=results.filter(r=>r.status==="ok").length;
+    return {total,correct,pct:total?correct/total:0,score:round2(Math.max(0,1-.25*(total-correct))),units:total,got:correct};
+  }
+  if(kind==="tu"){
+    const w=results.flatMap(r=>r.words), total=w.length, got=w.reduce((a,x)=>a+credit(x.st),0);
+    return {total,correct:w.filter(x=>x.st==="ok").length,pct:total?got/total:0,score:round2(Math.max(0,2-.25*(total-got))),units:total,got};
+  }
+  const w=results.words, total=w.length, got=w.reduce((a,x)=>a+credit(x.st),0), pct=total?got/total:0;
+  const err=total-got;
+  const score=pct<CONFIG.NOT_READ_BELOW?0:round2(Math.max(0,4-.25*Math.floor(err/2)));
+  return {total,correct:w.filter(x=>x.st==="ok").length,pct,score,units:total,got,err};
+}
+const itemCost = (kind,r)=> kind==="van" ? (r.status==="ok"?0:1) : r.words.reduce((a,x)=>a+1-credit(x.st),0);
+
+/* =====================  NHẬN DIỆN GIỌNG NÓI  ===================== */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function listen(o){ // o: {continuous,onText,onDone}
+  let finals=[],interim="",alts=[],stopped=false,lastErr=null,rec,done=false;
+  const FATAL=["not-allowed","service-not-allowed","audio-capture","network","language-not-supported"];
+  function finish(){
+    if(done)return; done=true;
+    const text=(finals.join(" ")||interim).trim();
+    o.onDone({text,alts:alts.length?alts:(text?[text]:[]),error:lastErr});
+  }
+  function make(){
+    rec=new SR(); rec.lang=CONFIG.LANG; rec.interimResults=true;
+    rec.continuous=!!o.continuous; rec.maxAlternatives=o.continuous?1:5;
+    rec.onresult=e=>{
+      interim="";
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const r=e.results[i];
+        if(r.isFinal){ finals.push(r[0].transcript); if(!o.continuous) alts=Array.from(r).map(x=>x.transcript); }
+        else interim+=r[0].transcript;
+      }
+      o.onText&&o.onText((finals.join(" ")+" "+interim).trim());
+    };
+    rec.onerror=e=>{ lastErr=e.error; };
+    rec.onend=()=>{
+      if(o.continuous&&!stopped&&!lastErr){ try{ make(); rec.start(); return; }catch(_){} }
+      finish();
+    };
+  }
+  make();
+  try{ rec.start(); }catch(e){ lastErr="start-failed"; finish(); }
+  return { stop(){ stopped=true; try{rec.stop();}catch(_){finish();} },
+           abort(){ stopped=true; done=true; try{rec.abort();}catch(_){} } };
+}
+function micMessage(err){
+  if(err==="not-allowed"||err==="service-not-allowed") return "Trình duyệt chưa cho dùng micro. Bấm vào biểu tượng ổ khóa cạnh địa chỉ trang, chọn Cho phép micro, rồi bấm lại.";
+  if(err==="audio-capture") return "Máy không tìm thấy micro. Em kiểm tra micro rồi thử lại nhé.";
+  if(err==="network") return "Máy cần có mạng để nghe giọng đọc. Em kiểm tra wifi rồi thử lại nhé.";
+  if(err==="start-failed") return "Chưa bật được micro. Em bấm lại một lần nữa nhé.";
+  return "";
+}
+
+/* =====================  LƯU TRỮ & GỬI ĐIỂM  ===================== */
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(_){return d}},
+          set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}}};
+const fmt=n=>String(round2(n)).replace(".",",");
+const pc=x=>Math.round(x*100)+"%";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mark=st=>st==="ok"?"✓":st==="near"?"~":"✗";
+
+async function postResult(p){
+  if(!CONFIG.ENDPOINT) return "nolink";
+  try{
+    const r=await fetch(CONFIG.ENDPOINT,{method:"POST",body:JSON.stringify(p)}); // text/plain: không cần preflight
+    const j=await r.json(); return j.ok?"sent":"fail";
+  }catch(_){ return "fail"; }
+}
+async function flushQueue(){
+  if(!CONFIG.ENDPOINT) return;
+  const q=ls.get("tdl-queue",[]); if(!q.length) return;
+  const left=[];
+  for(const p of q){ if((await postResult(p))!=="sent") left.push(p); }
+  ls.set("tdl-queue",left); if(S.screen==="home") render();
+}
+
+/* =====================  TRẠNG THÁI & GIAO DIỆN  ===================== */
+const S={screen:"login",name:ls.get("tdl-name",""),bai:null,step:0,res:{},run:null,para:null,send:"",timers:[],ctl:null,last:null};
+const app=document.getElementById("app");
+const later=(fn,ms)=>{const t=setTimeout(fn,ms);S.timers.push(t);};
+function clearAll(){S.timers.forEach(clearTimeout);S.timers=[];if(S.ctl){S.ctl.abort();S.ctl=null;}}
+function go(screen){clearAll();S.screen=screen;render();window.scrollTo(0,0);}
+
+const MIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>';
+const brand=()=>`<div class="brand"><b>Tập đọc</b></div>`;
+const unsupported=()=>SR?"":`<div class="banner" role="alert">Trình duyệt này chưa hỗ trợ nghe giọng nói. Em hãy mở bằng Chrome hoặc Edge (điện thoại Android, máy tính), hoặc Safari trên iPhone/iPad đời mới.</div>`;
+
+function render(){
+  ({login:vLogin,home:vHome,items:vItems,para:vPara,result:vResult})[S.screen]();
+}
+
+/* --- bảng xếp hạng (dữ liệu từ Google Sheet) --- */
+S.board=null; S.loading=false;
+async function loadBoard(){
+  if(!CONFIG.ENDPOINT){ S.board={rows:[],at:Date.now()}; return true; }
+  try{
+    const r=await fetch(CONFIG.ENDPOINT+(CONFIG.ENDPOINT.includes("?")?"&":"?")+"action=bxh");
+    const j=await r.json(); if(!j.ok) throw 0;
+    S.board={rows:j.rows,at:Date.now()}; return true;
+  }catch(_){ return false; }
+}
+function boardRows(){
+  const map={};
+  (S.board?S.board.rows:[]).forEach(r=>{map[r.n+"|"+r.b]={n:r.n,b:+r.b,s:+r.s,p:+r.p};});
+  const mine=ls.get("tdl-best",{})[S.name]||{};
+  for(const b in mine){ const k=S.name+"|"+b; if(!map[k]||map[k].s<mine[b].score) map[k]={n:S.name,b:+b,s:mine[b].score,p:mine[b].pct}; }
+  return Object.values(map);
+}
+function shareRank(rows,same){ let rank=0,prev=null; rows.forEach((r,i)=>{ if(!prev||!same(prev,r)) rank=i+1; r.rank=rank; prev=r; }); return rows; }
+function rankBai(b){
+  const rows=boardRows().filter(r=>r.b===b).sort((x,y)=>y.s-x.s||y.p-x.p);
+  return shareRank(rows,(x,y)=>x.s===y.s&&x.p===y.p);
+}
+function rankAll(){
+  const done={}; boardRows().forEach(r=>{(done[r.n]=done[r.n]||new Set()).add(r.b);});
+  const names=CONFIG.STUDENTS.length?CONFIG.STUDENTS:Object.keys(done);
+  const rows=names.map(n=>({n,pct:Math.round((done[n]?done[n].size:0)/BAI.length*100)})).sort((x,y)=>y.pct-x.pct);
+  return shareRank(rows,(x,y)=>x.pct===y.pct);
+}
+const rkClass=r=>`${r.n===S.name?"me":""} p${r.rank<=3?r.rank:""}`;
+function rankBaiHtml(b,limit){
+  const rows=rankBai(b);
+  if(!rows.length) return `<div class="muted">Chưa có bạn nào đọc bài này. Em hãy là người đầu tiên!</div>`;
+  const li=r=>`<li class="${rkClass(r)}"><span class="pos">${r.rank}</span><span class="nm">${esc(r.n)}</span><span class="sc">${fmt(r.s)} điểm</span></li>`;
+  let show=limit?rows.slice(0,limit):rows, extra="";
+  const me=rows.find(r=>r.n===S.name);
+  if(limit&&me&&!show.includes(me)) extra=`<li class="gap" aria-hidden="true">···</li>${li(me)}`;
+  return `<ol class="rk">${show.map(li).join("")}${extra}</ol>`;
+}
+function rankAllHtml(){
+  return `<ol class="rk pctlist">${rankAll().map(r=>`<li class="${rkClass(r)}"><span class="pos">${r.rank}</span><span class="nm">${esc(r.n)}</span><span class="bar"><i style="width:${r.pct}%"></i></span><span class="sc">${r.pct}%</span></li>`).join("")}</ol>`;
+}
+// Chọn ngẫu nhiên một bài em chưa đọc (hết bài thì chọn ngẫu nhiên trong tất cả), tránh lặp lại bài vừa đọc.
+function pickBai(){
+  const all=BAI.map((_,i)=>i+1), done=new Set(boardRows().filter(r=>r.n===S.name).map(r=>r.b));
+  let pool=all.filter(n=>!done.has(n)); if(!pool.length) pool=all;
+  const other=pool.filter(n=>n!==S.bai); if(other.length) pool=other;
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+
+/* --- chọn tên (chỉ chọn, không gõ) --- */
+function vLogin(){
+  let pick=CONFIG.STUDENTS.includes(S.name)?S.name:"";
+  app.innerHTML=`${brand()}${unsupported()}
+  <div class="card stack">
+    <h1 class="title">Em là ai?</h1>
+    <div class="muted">Em bấm vào tên của mình.</div>
+    <div class="names" id="names">${CONFIG.STUDENTS.map(n=>`<button type="button" data-name="${esc(n)}" aria-pressed="${n===pick}">${esc(n)}</button>`).join("")}</div>
+    <button class="btn" id="goBtn" type="button" ${pick?"":"disabled"}>Vào học</button>
+  </div>`;
+  const btn=document.getElementById("goBtn"), names=document.getElementById("names");
+  names.addEventListener("click",e=>{
+    const b=e.target.closest("button[data-name]"); if(!b)return;
+    pick=b.dataset.name; btn.disabled=false;
+    names.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  });
+  btn.addEventListener("click",()=>{ if(!pick)return; S.name=pick; ls.set("tdl-name",pick); S.board=null; go("home"); });
+}
+
+/* --- màn hình chính: một nút Học + thanh tiến độ + bảng thi đua --- */
+function vHome(){
+  if(!S.board||Date.now()-S.board.at>20000){
+    if(!S.loading){ S.loading=true; loadBoard().then(ok=>{S.loading=false; if(ok&&S.screen==="home") render();}); }
+  }
+  const myDone=new Set(boardRows().filter(r=>r.n===S.name).map(r=>r.b));
+  const myPct=Math.round(myDone.size/BAI.length*100);
+  const q=ls.get("tdl-queue",[]).length;
+  app.innerHTML=`${brand()}${unsupported()}
+  <div class="stack">
+    <div class="row between">
+      <div><div class="muted" style="font-size:.85rem">Xin chào</div><h1 style="font-size:1.9rem">${esc(S.name)}</h1></div>
+      <button class="link" id="chName" type="button">Đổi tên</button>
+    </div>
+    <div class="card mine">
+      <div class="row between"><strong>Em đã hoàn thành</strong><strong style="font-family:var(--font-read);font-size:1.6rem">${myPct}%</strong></div>
+      <div class="slider" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${myPct}"><i style="width:${myPct}%"></i><b style="left:${myPct}%"></b></div>
+    </div>
+    <button class="btn big" id="learn" type="button">${myPct>0?"Học tiếp":"Học"}</button>
+    <h2 style="font-size:1.3rem;margin-top:8px">Bảng thi đua cả lớp</h2>
+    <div class="muted" style="margin-top:-8px">Bạn nào hoàn thành nhiều hơn thì xếp trên.</div>
+    <div class="card">${S.board?rankAllHtml():`<div class="muted">Đang tải bảng thi đua…</div>`}</div>
+    ${!CONFIG.ENDPOINT?`<div class="note">Chế độ thử: điểm chưa được gửi cho giáo viên, bảng thi đua chỉ có điểm trên máy này.</div>`:""}
+    ${q?`<div class="note">${q} bài chưa gửi được. App sẽ tự gửi lại khi có mạng. <button class="link" id="retry" type="button">Gửi lại ngay</button></div>`:""}
+  </div>`;
+  document.getElementById("chName").onclick=()=>go("login");
+  document.getElementById("learn").onclick=()=>startBai(pickBai());
+  const r=document.getElementById("retry"); if(r) r.onclick=flushQueue;
+}
+
+function startBai(n){
+  S.bai=n; S.step=0; S.res={}; S.send=""; startStep();
+}
+function startStep(){
+  clearAll();
+  const kind=STEPS[S.step], b=BAI[S.bai-1];
+  if(kind==="doan"){
+    const toks=b.doan.split(/\s+/);
+    S.para={toks,target:toks.map(t=>norm(t)),tries:0,phase:"idle",live:"",best:null,cur:null,msg:""};
+    S.screen="para";
+  } else {
+    S.run={kind,items:b[kind],i:0,tries:0,phase:"idle",best:null,results:[],cur:null,msg:""};
+    S.screen="items";
+  }
+  render(); window.scrollTo(0,0);
+}
+function head(){
+  return `${brand()}${unsupported()}
+  <div class="row between" style="margin-bottom:12px">
+    <button class="link" id="back" type="button">← Về màn hình chính</button></div>
+  <div class="steps" aria-label="Các câu">${STEPS.map((k,i)=>`<div class="${i<S.step?"done":i===S.step?"on":""}">${SEC[k].label}</div>`).join("")}</div>`;
+}
+const bindBack=()=>{document.getElementById("back").onclick=()=>go("home");};
+
+/* --- đọc vần / từ: từng mục một --- */
+function vItems(){
+  const R=S.run, sec=SEC[R.kind], phrase=R.kind==="tu";
+  const chips=R.items.map((it,i)=>{
+    const r=R.results[i]; const st=r?(R.kind==="van"?r.status:(r.words.every(w=>w.st==="ok")?"ok":r.words.some(w=>w.st==="bad")?"bad":"near")):"";
+    return `<span class="chip ${i===R.i?"cur":st}">${esc(it)}</span>`;}).join("");
+  const left=CONFIG.ITEM_ATTEMPTS-R.tries;
+  let fb="";
+  if(R.phase==="shown"&&R.cur){
+    const st=R.kind==="van"?R.cur.status:(R.cur.words.every(w=>w.st==="ok")?"ok":R.cur.words.some(w=>w.st==="bad")?"bad":"near");
+    fb=`<span class="verdict ${st}">${st==="ok"?"Đúng rồi!":st==="near"?"Gần đúng, chú ý dấu thanh":"Chưa đúng"}</span>
+        ${R.cur.heard?`<div class="heard">Máy nghe được: “${esc(R.cur.heard)}”</div>`:`<div class="heard">Máy chưa nghe rõ.</div>`}`;
+  } else if(R.msg) fb=`<div class="heard" style="color:var(--bad)">${esc(R.msg)}</div>`;
+  const listening=R.phase==="listening";
+  const shownBad=R.phase==="shown"&&itemCost(R.kind,R.cur)>0;
+  app.innerHTML=`${head()}
+  <div class="stack" style="margin-top:16px">
+    <div><h2 style="font-size:1.5rem">${sec.title}</h2><div class="muted">${sec.hint}</div></div>
+    <div class="chips" aria-label="Tiến độ">${chips}</div>
+    <div class="card"><div class="target ${phrase?"phrase":""}" aria-live="polite">${esc(R.items[R.i])}</div></div>
+    <div class="feedback">${fb}<div class="heard" id="live">${listening?"…":""}</div></div>
+    <div class="micwrap">
+      ${R.phase==="shown"?"":`<button class="mic ${listening?"live":""}" id="mic" type="button" aria-label="${listening?"Dừng":"Bắt đầu đọc"}">${MIC}</button>
+      <div class="miclabel">${listening?"Đang nghe… em đọc đi":"Bấm để đọc"}</div>`}
+      <div class="row" style="justify-content:center">
+        ${shownBad&&left>0?`<button class="btn" id="again" type="button">Đọc lại (còn ${left} lần)</button>`:""}
+        ${R.phase==="shown"?`<button class="btn ${shownBad&&left>0?"ghost":""}" id="next" type="button">${R.i===R.items.length-1?"Xong câu này":"Tiếp"}</button>`:`<button class="link" id="skip" type="button">Bỏ qua</button>`}
+      </div>
+    </div>
+  </div>`;
+  bindBack();
+  const mic=document.getElementById("mic"); if(mic) mic.onclick=()=>listening?S.ctl&&S.ctl.stop():itemListen();
+  const nx=document.getElementById("next"); if(nx) nx.onclick=itemNext;
+  const ag=document.getElementById("again"); if(ag) ag.onclick=()=>{R.phase="idle";R.cur=null;R.msg="";render();itemListen();};
+  const sk=document.getElementById("skip"); if(sk) sk.onclick=()=>{ if(!R.best) R.best=R.kind==="van"?gradeVan(R.items[R.i],[]):gradePhrase(R.items[R.i],[]); itemNext(); };
+}
+function itemListen(){
+  const R=S.run; if(!SR){R.msg="Trình duyệt này chưa nghe được giọng nói.";render();return;}
+  R.phase="listening"; R.msg=""; render();
+  S.ctl=listen({continuous:false,
+    onText:t=>{const l=document.getElementById("live"); if(l) l.textContent=t||"…";},
+    onDone:({alts,error})=>{
+      S.ctl=null;
+      const m=micMessage(error);
+      if(m||!alts.length){ R.phase="idle"; R.msg=m||"Em chưa nói gì, hoặc máy chưa nghe rõ. Bấm micro và đọc to hơn nhé."; render(); return; }
+      R.tries++;
+      const cur=R.kind==="van"?gradeVan(R.items[R.i],alts):gradePhrase(R.items[R.i],alts);
+      R.cur=cur; if(!R.best||itemCost(R.kind,cur)<itemCost(R.kind,R.best)) R.best=cur;
+      R.phase="shown"; render();
+      if(itemCost(R.kind,cur)===0||R.tries>=CONFIG.ITEM_ATTEMPTS) later(()=>{ if(S.screen==="items"&&S.run===R&&R.phase==="shown") itemNext(); }, itemCost(R.kind,cur)===0?1100:2600);
+    }});
+}
+function itemNext(){
+  const R=S.run; clearAll();
+  R.results[R.i]=R.best||(R.kind==="van"?gradeVan(R.items[R.i],[]):gradePhrase(R.items[R.i],[]));
+  R.i++; R.tries=0; R.best=null; R.cur=null; R.msg=""; R.phase="idle";
+  if(R.i>=R.items.length){ S.res[R.kind]={items:R.results,sum:summarize(R.kind,R.results)}; S.step++; startStep(); }
+  else render();
+}
+
+/* --- đọc đoạn --- */
+function paraHtml(P,live){
+  return P.toks.map((t,i)=>{
+    let c=""; if(P.cur) c=P.cur.st[i]; else if(live) c=live[i]||"";
+    return `<span class="${c}">${esc(t)}</span>`;}).join(" ");
+}
+function vPara(){
+  const P=S.para, sec=SEC.doan, listening=P.phase==="listening", left=CONFIG.PARA_ATTEMPTS-P.tries;
+  const bestSum=P.best?summarize("doan",{words:P.best.words}):null;
+  app.innerHTML=`${head()}
+  <div class="stack" style="margin-top:16px">
+    <div><h2 style="font-size:1.5rem">${sec.title}</h2><div class="muted">${sec.hint}</div></div>
+    <div class="card"><div class="para" id="paraText">${paraHtml(P,null)}</div></div>
+    ${P.phase==="shown"&&P.cur?`<div class="legend"><span class="pill ok">✓ đúng</span><span class="pill near">~ sai dấu thanh</span><span class="pill bad">✗ chưa đúng</span></div>`:""}
+    <div class="feedback">
+      ${P.phase==="shown"&&P.cur?`<span class="verdict ${P.cur.pct>=.9?"ok":P.cur.pct>=.6?"near":"bad"}">Em đọc đúng ${pc(P.cur.pct)}</span>`:""}
+      ${P.msg?`<div class="heard" style="color:var(--bad)">${esc(P.msg)}</div>`:""}
+      <div class="live" id="live">${listening?"Em bắt đầu đọc đi…":""}</div>
+    </div>
+    <div class="micwrap">
+      ${P.phase==="shown"?"":`<button class="mic ${listening?"live":""}" id="mic" type="button" aria-label="${listening?"Dừng":"Bắt đầu đọc"}">${MIC}</button>
+      <div class="miclabel">${listening?"Đọc xong thì bấm Dừng":"Bấm để đọc cả đoạn"}</div>`}
+      <div class="row" style="justify-content:center">
+        ${P.phase==="shown"&&left>0?`<button class="btn ghost" id="again" type="button">Đọc lại (còn ${left} lần)</button>`:""}
+        ${P.phase==="shown"?`<button class="btn" id="finish" type="button">Xem điểm</button>`:""}
+        ${P.phase==="idle"&&P.tries>0?`<button class="btn" id="finish" type="button">Xem điểm</button>`:""}
+      </div>
+    </div>
+  </div>`;
+  bindBack();
+  const mic=document.getElementById("mic"); if(mic) mic.onclick=()=>listening?S.ctl&&S.ctl.stop():paraListen();
+  const ag=document.getElementById("again"); if(ag) ag.onclick=()=>{P.phase="idle";P.cur=null;P.msg="";render();paraListen();};
+  const fi=document.getElementById("finish"); if(fi) fi.onclick=finalize;
+}
+function paraListen(){
+  const P=S.para; if(!SR){P.msg="Trình duyệt này chưa nghe được giọng nói.";render();return;}
+  P.phase="listening"; P.msg=""; render();
+  S.ctl=listen({continuous:true,
+    onText:t=>{
+      const l=document.getElementById("live"); if(l) l.textContent=t;
+      // tô màu nhẹ những tiếng đã đọc tới
+      const r=align(P.target,words(t)); let last=-1; r.st.forEach((s,i)=>{if(s==="ok")last=i;});
+      const live=r.st.map((s,i)=>i<=last&&s==="ok"?"got":"");
+      const pt=document.getElementById("paraText"); if(pt) pt.innerHTML=paraHtml(P,live);
+    },
+    onDone:({text,error})=>{
+      S.ctl=null; const m=micMessage(error);
+      if(m||!text){ P.phase="idle"; P.msg=m||"Em chưa nói gì, hoặc máy chưa nghe rõ. Bấm micro và đọc to hơn nhé."; render(); return; }
+      P.tries++;
+      const r=align(P.target,words(text));
+      const w=P.target.map((x,i)=>({w:x,st:r.st[i]}));
+      const sum=summarize("doan",{words:w});
+      const cur={st:r.st,words:w,heard:text,pct:sum.pct};
+      P.cur=cur; if(!P.best||cur.pct>P.best.pct) P.best=cur;
+      P.phase="shown"; render();
+    }});
+}
+
+/* --- tổng kết & gửi --- */
+function finalize(){
+  clearAll();
+  const P=S.para; const d=P.best||{words:P.target.map(w=>({w,st:"bad"})),heard:"",st:P.target.map(()=> "bad")};
+  S.res.doan={words:d.words,heard:d.heard,sum:summarize("doan",{words:d.words})};
+  const {van,tu,doan}=S.res;
+  const total=round2(van.sum.score+tu.sum.score+doan.sum.score);
+  const units=van.sum.units+tu.sum.units+doan.sum.units, got=van.sum.got+tu.sum.got+doan.sum.got;
+  const pct=units?got/units:0;
+  const detail=
+    "Vần: "+van.items.map(r=>`${r.target}${mark(r.status)}${r.status==="ok"||!r.heard?"":"("+r.heard+")"}`).join(" ")+
+    " | Từ: "+tu.items.map(r=>r.words.map(w=>w.w+mark(w.st)).join(" ")+(r.words.every(w=>w.st==="ok")||!r.heard?"":"("+r.heard+")")).join(" ; ")+
+    " | Đoạn sai: "+(doan.words.filter(w=>w.st!=="ok").map(w=>w.w+mark(w.st)).join(" ")||"không")+
+    " | Máy nghe: "+String(doan.heard).slice(0,500);
+  S.last={total,pct,detail};
+  const payload={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),ts:new Date().toISOString(),
+    name:S.name,bai:S.bai,
+    van_dung:van.sum.correct,van_tong:van.sum.total,van_diem:van.sum.score,
+    tu_pct:Math.round(tu.sum.pct*100),tu_diem:tu.sum.score,
+    doan_pct:Math.round(doan.sum.pct*100),doan_diem:doan.sum.score,
+    tong_diem:total,pct:Math.round(pct*100),chi_tiet:detail};
+  // lưu điểm tốt nhất trên máy
+  const best=ls.get("tdl-best",{}); best[S.name]=best[S.name]||{};
+  if(!best[S.name][S.bai]||best[S.name][S.bai].score<total) best[S.name][S.bai]={score:total,pct:Math.round(pct*100)};
+  ls.set("tdl-best",best);
+  S.send=CONFIG.ENDPOINT?"sending":"nolink"; S.boardFail=false; S.board=null; go("result");
+  const afterSend=async r=>{
+    S.send=r; if(S.screen==="result") updSend();
+    S.boardFail=!(await loadBoard()); if(S.screen==="result") fillRank();
+  };
+  if(CONFIG.ENDPOINT){
+    postResult(payload).then(r=>{
+      if(r!=="sent"){ const q=ls.get("tdl-queue",[]); q.push(payload); ls.set("tdl-queue",q); }
+      return afterSend(r);
+    });
+  } else afterSend("nolink");
+}
+function updSend(){ const el=document.getElementById("sendState"); if(!el)return;
+  const m={sending:["near","Đang gửi cho giáo viên…"],sent:["ok","Đã gửi điểm cho giáo viên"],fail:["bad","Chưa gửi được. App sẽ tự gửi lại khi có mạng"],nolink:["near","Chế độ thử: điểm chưa được gửi đi"]}[S.send];
+  el.className="pill "+m[0]; el.textContent=m[1]; }
+function fillRank(){
+  const el=document.getElementById("rankBox"); if(!el)return;
+  if(S.boardFail){ el.textContent="Chưa tải được bảng xếp hạng. Em xem lại ở màn hình chính nhé."; return; }
+  if(!S.board){ return; }
+  const me=rankBai(S.bai).find(r=>r.n===S.name), n=rankBai(S.bai).length;
+  el.className=""; el.innerHTML=(me?`<div style="margin-bottom:10px;font-weight:600">Hiện em xếp hạng ${me.rank} trong ${n} bạn đã đọc bài này.</div>`:"")+rankBaiHtml(S.bai,10);
+}
+function vResult(){
+  const {van,tu,doan}=S.res, {total,pct}=S.last;
+  const msg=pct>=.9?"Em đọc giỏi lắm!":pct>=.7?"Em đọc khá tốt. Cố gắng thêm chút nữa nhé!":"Em đọc lại bài này để tiến bộ nhé!";
+  const row=(k,s)=>`<tr><td>${SEC[k].label}</td><td class="num">${pc(s.pct)}</td><td class="num">${fmt(s.score)}/${SEC[k].max}</td></tr>`;
+  const bad=[...van.items.filter(r=>r.status!=="ok").map(r=>r.target),
+             ...tu.items.flatMap(r=>r.words.filter(w=>w.st!=="ok").map(w=>w.w))];
+  app.innerHTML=`${brand()}
+  <div class="stack">
+    <div class="row between"><h1 style="font-size:1.9rem">Kết quả của ${esc(S.name)}</h1></div>
+    <div class="card stack">
+      <div class="score"><span class="big">${fmt(total)}</span><span class="of">/ 7 điểm</span></div>
+      <div class="pct" style="color:var(--${pct>=.9?"ok":pct>=.6?"near":"bad"})">Em đọc đúng ${pc(pct)} · ${msg}</div>
+      <span id="sendState" class="pill near"></span>
+    </div>
+    <div class="card" style="padding:8px 16px"><table>
+      <thead><tr><th>Câu</th><th class="num">Đọc đúng</th><th class="num">Điểm</th></tr></thead>
+      <tbody>${row("van",van.sum)}${row("tu",tu.sum)}${row("doan",doan.sum)}</tbody></table></div>
+    ${bad.length?`<div class="card stack"><h3 style="font-size:1.2rem">Em cần đọc lại</h3>
+      <div class="chips">${bad.map(w=>`<span class="chip bad">${esc(w)}</span>`).join("")}</div></div>`:""}
+    <div class="card stack"><h3 style="font-size:1.2rem">Xếp hạng bài vừa đọc</h3><div id="rankBox" class="muted">Đang tải bảng xếp hạng…</div></div>
+    <div class="card stack"><h3 style="font-size:1.2rem">Đoạn văn</h3>
+      <div class="para">${doan.words.map((w,i)=>`<span class="${w.st}">${esc(S.para.toks[i])}</span>`).join(" ")}</div></div>
+    <div class="row"><button class="btn" id="nextBai" type="button">Học bài tiếp</button>
+      <button class="btn ghost" id="redo" type="button">Đọc lại bài này</button>
+      <button class="link" id="home" type="button">Về màn hình chính</button></div>
+  </div>`;
+  updSend(); fillRank();
+  document.getElementById("home").onclick=()=>go("home");
+  document.getElementById("nextBai").onclick=()=>startBai(pickBai());
+  document.getElementById("redo").onclick=()=>startBai(S.bai);
+}
+
+/* =====================  KHỞI ĐỘNG  ===================== */
+window.addEventListener("online",flushQueue);
+document.addEventListener("visibilitychange",()=>{ if(document.hidden&&S.ctl){ S.ctl.abort(); S.ctl=null; if(S.screen==="items"){S.run.phase="idle";render();} if(S.screen==="para"){S.para.phase="idle";render();} } });
+window.__tdl={norm,toneless,align,gradeVan,gradePhrase,summarize,BAI,S,CONFIG};
+if(!CONFIG.STUDENTS.includes(S.name)) S.name="";
+S.screen=S.name?"home":"login"; render(); flushQueue();
+</script>
+</body>
+</html>
