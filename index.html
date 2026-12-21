@@ -127,6 +127,9 @@ td.num,th.num{text-align:right}
 .pill.bad{background:var(--bad-bg);color:var(--bad)}
 .pill.near{background:var(--near-bg);color:var(--near)}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.82rem;color:var(--muted)}
+.top5{text-align:center;background:linear-gradient(135deg,#fff3b8,#ffd6e8);border:2px solid #f2b84a;border-radius:18px;padding:14px;font-family:var(--font-read);font-size:1.5rem;font-weight:800}
+.medal{font-size:1.4rem}
+#fw{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
 </style>
 </head>
 <body>
@@ -383,7 +386,7 @@ function rankBaiHtml(b,limit){
   return `<ol class="rk">${show.map(li).join("")}${extra}</ol>`;
 }
 function rankAllHtml(){
-  return `<ol class="rk pctlist">${rankAll().map(r=>`<li class="${rkClass(r)}"><span class="pos">${r.rank}</span><span class="nm">${esc(r.n)}</span><span class="bar"><i style="width:${r.pct}%"></i></span><span class="sc">${fp(r.pct)}</span></li>`).join("")}</ol>`;
+  return `<ol class="rk pctlist">${rankAll().map(r=>`<li class="${r.pct>0?rkClass(r):r.n===S.name?"me":""}"><span class="pos">${r.pct>0?(r.rank<=5?`<span class="medal" aria-label="Hạng ${r.rank}">${MEDAL[r.rank-1]}</span>`:r.rank):"–"}</span><span class="nm">${esc(r.n)}</span><span class="bar"><i style="width:${r.pct}%"></i></span><span class="sc">${fp(r.pct)}</span></li>`).join("")}</ol>`;
 }
 // Chọn ngẫu nhiên một bài em chưa đọc (hết bài thì chọn ngẫu nhiên trong tất cả), tránh lặp lại bài vừa đọc.
 function pickBai(){
@@ -463,6 +466,35 @@ function vFix(){
   };
 }
 
+/* --- top 5: huy chương + pháo bông --- */
+const MEDAL=["🥇","🥈","🥉","🏅","🏅"];
+const myTop=()=>{const r=rankAll().find(x=>x.n===S.name); return r&&r.pct>0&&r.rank<=5?r:null;};
+function fireworks(){
+  if(matchMedia("(prefers-reduced-motion:reduce)").matches||document.getElementById("fw")) return;
+  const c=document.createElement("canvas"); c.id="fw"; c.setAttribute("aria-hidden","true"); document.body.appendChild(c);
+  const g=c.getContext("2d"), W=c.width=innerWidth, H=c.height=innerHeight;
+  const colors=["#ff4d8d","#ffb300","#7c5cff","#1e9bff","#14b87a","#ff6b3d"];
+  let dots=[], n=0; const start=performance.now(); let next=0;
+  (function frame(now){
+    const t=now-start;
+    if(t>=next&&t<3200){ next=t+350;
+      const x=W*(.15+Math.random()*.7), y=H*(.12+Math.random()*.4), col=colors[n++%colors.length];
+      for(let i=0;i<60;i++){const a=i/60*Math.PI*2, v=2+Math.random()*4; dots.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,col});}
+    }
+    g.clearRect(0,0,W,H);
+    dots=dots.filter(d=>d.l>0);
+    for(const d of dots){ d.x+=d.vx; d.y+=d.vy; d.vy+=.06; d.vx*=.98; d.l-=.014;
+      g.globalAlpha=Math.max(0,d.l); g.fillStyle=d.col; g.beginPath(); g.arc(d.x,d.y,3.5,0,7); g.fill(); }
+    if(t<3200||dots.length) requestAnimationFrame(frame); else c.remove();
+  })(start);
+}
+// chỉ bắn khi đã tải xong bảng, và mỗi lần thứ hạng hoặc phần trăm thay đổi
+function celebrate(){
+  const r=S.board&&myTop(); if(!r) return;
+  const key=S.name+"|"+r.rank+"|"+r.pct; if(S.party===key) return;
+  S.party=key; fireworks();
+}
+
 /* --- chọn tên (chỉ chọn, không gõ) --- */
 function vLogin(){
   let pick=CONFIG.STUDENTS.includes(S.name)?S.name:"";
@@ -496,6 +528,7 @@ function vHome(){
       <div><div class="muted" style="font-size:.85rem">Xin chào</div><h1 style="font-size:1.9rem">${esc(S.name)}</h1></div>
       <button class="link" id="chName" type="button">Đổi tên</button>
     </div>
+    ${S.board&&myTop()?`<div class="top5">${MEDAL[myTop().rank-1]} Em đang đứng hạng ${myTop().rank} cả lớp!</div>`:""}
     <div class="card mine">
       <div class="row between"><strong>Em đã hoàn thành</strong><strong style="font-family:var(--font-read);font-size:1.6rem">${fp(myPct)}</strong></div>
       <div class="slider" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${myPct}"><i style="width:${myPct}%"></i><b style="left:${myPct}%"></b></div>
@@ -508,6 +541,7 @@ function vHome(){
     ${!CONFIG.ENDPOINT?`<div class="note">Chế độ thử: điểm chưa được gửi cho giáo viên, bảng thi đua chỉ có điểm trên máy này.</div>`:""}
     ${q?`<div class="note">${q} bài chưa gửi được. App sẽ tự gửi lại khi có mạng. <button class="link" id="retry" type="button">Gửi lại ngay</button></div>`:""}
   </div>`;
+  celebrate();
   document.getElementById("chName").onclick=()=>go("login");
   document.getElementById("learn").onclick=()=>startBai(pickBai());
   const fb=document.getElementById("fixBtn"); if(fb) fb.onclick=startFix;
@@ -707,6 +741,7 @@ function fillRank(){
   const el=document.getElementById("rankBox"); if(!el)return;
   if(S.boardFail){ el.textContent="Chưa tải được bảng xếp hạng. Em xem lại ở màn hình chính nhé."; return; }
   if(!S.board){ return; }
+  celebrate();
   const me=rankBai(S.bai).find(r=>r.n===S.name), n=rankBai(S.bai).length;
   el.className=""; el.innerHTML=(me?`<div style="margin-bottom:10px;font-weight:600">Hiện em xếp hạng ${me.rank} trong ${n} bạn đã đọc bài này.</div>`:"")+rankBaiHtml(S.bai,10);
 }
