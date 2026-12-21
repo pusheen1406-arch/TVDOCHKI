@@ -10,24 +10,18 @@
 <style>
 /* Bố cục: một cột hẹp như trang vở ô li; chữ đọc rất to, nút micro là điểm nhấn duy nhất. */
 :root{
-  --paper:#f3f8fd; --line:#d8e6f3; --ink:#1b2a4a; --muted:#566684; --card:#ffffff; --edge:#c9d9ea;
+  color-scheme:light;
+  --paper:#fdeef5; --line:rgba(122,104,180,.16); --ink:#1b2a4a; --muted:#566684; --card:#ffffff; --edge:#c9d9ea;
   --accent:#2d59e8; --accent-ink:#ffffff; --margin:#e5484d;
   --ok:#137a50; --ok-bg:#dcf4e8; --near:#8f5a00; --near-bg:#ffefc2; --bad:#bd2a33; --bad-bg:#fde3e4;
   --font-ui:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --font-read:"Baloo 2","Be Vietnam Pro",system-ui,sans-serif;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --paper:#111a2c; --line:#1d2a44; --ink:#e8eefc; --muted:#9fb0cf; --card:#1a2540; --edge:#2b3a5c;
-  --accent:#7d9cff; --accent-ink:#0d1630; --margin:#ff6b70;
-  --ok:#52d69c; --ok-bg:#12392b; --near:#f2b84a; --near-bg:#3b2e10; --bad:#ff8087; --bad-bg:#40191d; color-scheme:dark}}
-:root[data-theme="dark"]{
-  --paper:#111a2c; --line:#1d2a44; --ink:#e8eefc; --muted:#9fb0cf; --card:#1a2540; --edge:#2b3a5c;
-  --accent:#7d9cff; --accent-ink:#0d1630; --margin:#ff6b70;
-  --ok:#52d69c; --ok-bg:#12392b; --near:#f2b84a; --near-bg:#3b2e10; --bad:#ff8087; --bad-bg:#40191d; color-scheme:dark}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;font-family:var(--font-ui);color:var(--ink);background-color:var(--paper);
-  background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% 32px;line-height:1.5}
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(160deg,#ffe3ee 0%,#efe4ff 38%,#dfefff 70%,#e0f8ee 100%);
+  background-size:100% 32px,100% 100%;background-repeat:repeat,no-repeat;background-attachment:scroll,fixed;line-height:1.5}
 .wrap{max-width:720px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 h1,h2,h3{font-family:var(--font-read);line-height:1.15;margin:0;text-wrap:balance}
 .brand{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.8rem;margin-bottom:18px;letter-spacing:.02em}
@@ -182,10 +176,10 @@ BAI.forEach(b=>{b.van=b.van.map(s=>s.normalize("NFC"));b.tu=b.tu.map(s=>s.normal
 
 const SEC = {
   van: {label:"Vần",  title:"Câu 1 · Đọc vần",  max:1, hint:"Bấm micro rồi đọc trơn vần trên màn hình (đọc liền, không đánh vần)."},
-  tu:  {label:"Từ",   title:"Câu 2 · Đọc từ",   max:2, hint:"Bấm micro rồi đọc trơn từ trên màn hình (đọc liền, không đánh vần)."},
-  doan:{label:"Đoạn", title:"Câu 3 · Đọc đoạn", max:4, hint:"Bấm micro, đọc trơn cả đoạn (không đánh vần), đọc xong bấm Dừng."}
+  tu:  {label:"Từ",   title:"Câu 1 · Đọc từ",   max:2, hint:"Bấm micro rồi đọc trơn từ trên màn hình (đọc liền, không đánh vần)."},
+  doan:{label:"Đoạn", title:"Câu 2 · Đọc đoạn", max:4, hint:"Bấm micro, đọc trơn cả đoạn (không đánh vần), đọc xong bấm Dừng."}
 };
-const STEPS = ["van","tu","doan"];
+const STEPS = ["tu","doan"];
 
 /* =====================  XỬ LÝ CHỮ & CHẤM ĐIỂM  ===================== */
 const TONE_MARKS = /[\u0300\u0301\u0303\u0309\u0323]/g; // huyền sắc ngã hỏi nặng; giữ â ê ô ă ơ ư
@@ -402,7 +396,7 @@ function pickBai(){
 /* --- phần trăm & mục đọc lại --- */
 // Mỗi bài = 10%. Đọc sai phần nào thì trừ phần đó, đọc lại đúng thì được cộng trả.
 const fixAll=()=>ls.get("tdl-fix",{});
-const myFix=()=>fixAll()[S.name]||{};
+const myFix=()=>{const m=fixAll()[S.name]||{}; for(const r of Object.values(m)) r.items=r.items.filter(x=>x.k!=="van"); return m;};
 function saveFix(b,rec){ const a=fixAll(); (a[S.name]=a[S.name]||{})[b]=rec; ls.set("tdl-fix",a); }
 const wrongN=rec=>rec.items.reduce((a,x)=>a+x.n,0);
 const fixP=rec=>(rec.total-wrongN(rec))/rec.total*100;
@@ -667,19 +661,20 @@ function finalize(){
   clearAll();
   const P=S.para; const d=P.best||{words:P.target.map(w=>({w,st:"bad"})),heard:"",st:P.target.map(()=> "bad")};
   S.res.doan={words:d.words,heard:d.heard,sum:summarize("doan",{words:d.words})};
-  const {van,tu,doan}=S.res;
+  const {tu,doan}=S.res;
+  const van={items:[],sum:{score:0,units:0,got:0,correct:"",total:"",}}; // đã bỏ phần đọc vần
+  van.sum.score=0;
   const total=round2(van.sum.score+tu.sum.score+doan.sum.score);
   const units=van.sum.units+tu.sum.units+doan.sum.units, got=van.sum.got+tu.sum.got+doan.sum.got;
   const pct=units?got/units:0;
   const detail=
-    "Vần: "+van.items.map(r=>`${r.target}${mark(r.status)}${r.status==="ok"||!r.heard?"":"("+r.heard+")"}`).join(" ")+
-    " | Từ: "+tu.items.map(r=>r.words.map(w=>w.w+mark(w.st)).join(" ")+(r.words.every(w=>w.st==="ok")||!r.heard?"":"("+r.heard+")")).join(" ; ")+
+    "Từ: "+tu.items.map(r=>r.words.map(w=>w.w+mark(w.st)).join(" ")+(r.words.every(w=>w.st==="ok")||!r.heard?"":"("+r.heard+")")).join(" ; ")+
     " | Đoạn sai: "+(doan.words.filter(w=>w.st!=="ok").map(w=>w.w+mark(w.st)).join(" ")||"không")+
     " | Máy nghe: "+String(doan.heard).slice(0,500);
   S.last={total,pct,detail};
   const payload={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),ts:new Date().toISOString(),
     name:S.name,bai:S.bai,
-    van_dung:van.sum.correct,van_tong:van.sum.total,van_diem:van.sum.score,
+    van_dung:van.sum.correct,van_tong:van.sum.total,van_diem:"",
     tu_pct:Math.round(tu.sum.pct*100),tu_diem:tu.sum.score,
     doan_pct:Math.round(doan.sum.pct*100),doan_diem:doan.sum.score,
     tong_diem:total,pct:Math.round(pct*100),chi_tiet:detail};
@@ -716,7 +711,7 @@ function fillRank(){
   el.className=""; el.innerHTML=(me?`<div style="margin-bottom:10px;font-weight:600">Hiện em xếp hạng ${me.rank} trong ${n} bạn đã đọc bài này.</div>`:"")+rankBaiHtml(S.bai,10);
 }
 function vResult(){
-  const {van,tu,doan}=S.res, {total,pct}=S.last;
+  const {tu,doan}=S.res, {total,pct}=S.last;
   const msg=pct>=.9?"Em đọc giỏi lắm!":pct>=.7?"Em đọc khá tốt. Cố gắng thêm chút nữa nhé!":"Em đọc lại bài này để tiến bộ nhé!";
   const row=(k,s)=>`<tr><td>${SEC[k].label}</td><td class="num">${pc(s.pct)}</td><td class="num">${fmt(s.score)}/${SEC[k].max}</td></tr>`;
   const bad=(myFix()[S.bai]||{items:[]}).items.map(x=>x.t);
@@ -724,13 +719,13 @@ function vResult(){
   <div class="stack">
     <div class="row between"><h1 style="font-size:1.9rem">Kết quả của ${esc(S.name)}</h1></div>
     <div class="card stack">
-      <div class="score"><span class="big">${fmt(total)}</span><span class="of">/ 7 điểm</span></div>
+      <div class="score"><span class="big">${fmt(total)}</span><span class="of">/ 6 điểm</span></div>
       <div class="pct" style="color:var(--${pct>=.9?"ok":pct>=.6?"near":"bad"})">Em đọc đúng ${pc(pct)} · ${msg}</div>
       <span id="sendState" class="pill near"></span>
     </div>
     <div class="card" style="padding:8px 16px"><table>
       <thead><tr><th>Câu</th><th class="num">Đọc đúng</th><th class="num">Điểm</th></tr></thead>
-      <tbody>${row("van",van.sum)}${row("tu",tu.sum)}${row("doan",doan.sum)}</tbody></table></div>
+      <tbody>${row("tu",tu.sum)}${row("doan",doan.sum)}</tbody></table></div>
     ${bad.length?`<div class="card stack"><h3 style="font-size:1.2rem">Em cần đọc lại</h3>
       <div class="chips">${bad.map(w=>`<span class="chip bad">${esc(w)}</span>`).join("")}</div>
       <button class="btn" id="fixBtn" type="button">Vào mục Đọc lại</button></div>`:""}
