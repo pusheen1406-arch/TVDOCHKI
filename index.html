@@ -149,8 +149,9 @@ const CONFIG = {
   STUDENTS: ["Thiên An", "Bảo An", "Minh Anh", "Nhật Anh", "Lan Chi", "Hải Đăng", "Minh Đức", "Minh Hiếu", "Đức Hiệp", "Phúc Khang", "Hương Lam", "Khánh Linh", "Mai Linh", "Kim Ngân", "Quỳnh Như", "Tấn Phát", "Thiên Phúc", "Thanh Phương", "Anh Quân", "Đức Thịnh", "Minh Triết", "Cát Tường", "Khánh Vân", "Thảo Vy", "Khả Vy", "Như Ý", "Anh Tú", "Minh Trí"],
 
   LANG: "vi-VN",
-  ITEM_ATTEMPTS: 2,      // số lần được đọc cho mỗi vần / mỗi từ (lấy lần tốt nhất)
+  ITEM_ATTEMPTS: 3,      // số lần được đọc cho mỗi vần / mỗi từ (lấy lần tốt nhất)
   PARA_ATTEMPTS: 2,      // số lần được đọc cả đoạn (lấy lần tốt nhất)
+  LOOSE_DIACRITICS: true, // true: máy nghe nhầm ă/â/ê/ô/ơ/ư với a/e/o/u thì vẫn tính đúng (vần) hoặc nửa điểm (từ, đoạn). Đặt false nếu muốn chấm nghiêm.
   NOT_READ_BELOW: 0.25   // đúng dưới 25% số tiếng thì coi như "chưa đọc được" => 0 điểm đoạn
 };
 
@@ -180,9 +181,9 @@ const BAI = [
 BAI.forEach(b=>{b.van=b.van.map(s=>s.normalize("NFC"));b.tu=b.tu.map(s=>s.normalize("NFC"));b.doan=b.doan.normalize("NFC");});
 
 const SEC = {
-  van: {label:"Vần",  title:"Câu 1 · Đọc vần",  max:1, hint:"Bấm micro rồi đọc to vần trên màn hình."},
-  tu:  {label:"Từ",   title:"Câu 2 · Đọc từ",   max:2, hint:"Bấm micro rồi đọc to từ trên màn hình."},
-  doan:{label:"Đoạn", title:"Câu 3 · Đọc đoạn", max:4, hint:"Bấm micro, đọc to cả đoạn, đọc xong bấm Dừng."}
+  van: {label:"Vần",  title:"Câu 1 · Đọc vần",  max:1, hint:"Bấm micro rồi đọc trơn vần trên màn hình (đọc liền, không đánh vần)."},
+  tu:  {label:"Từ",   title:"Câu 2 · Đọc từ",   max:2, hint:"Bấm micro rồi đọc trơn từ trên màn hình (đọc liền, không đánh vần)."},
+  doan:{label:"Đoạn", title:"Câu 3 · Đọc đoạn", max:4, hint:"Bấm micro, đọc trơn cả đoạn (không đánh vần), đọc xong bấm Dừng."}
 };
 const STEPS = ["van","tu","doan"];
 
@@ -196,11 +197,13 @@ function norm(s){
 }
 function toneless(w){ return w.normalize("NFD").replace(TONE_MARKS,"").normalize("NFC"); }
 const words = s => { const n = norm(s); return n ? n.split(" ") : []; };
+// Bỏ cả dấu mũ/móc/trăng (ă â ê ô ơ ư -> a a e o o u), giữ đ.
+function flat(w){ return w.normalize("NFD").replace(/[\u0300-\u0303\u0306\u0309\u0323\u031B]/g,"").normalize("NFC"); }
 
 // So khớp từng tiếng: giống hệt = ok; chỉ khác dấu thanh = near (tính nửa lỗi); khác = bad.
 function align(T,H){
   const n=T.length,m=H.length, SUB=20, TONE=10, DEL=20, INS=3;
-  const sc=(a,b)=>a===b?0:(toneless(a)===toneless(b)?TONE:SUB);
+  const sc=(a,b)=>a===b?0:(toneless(a)===toneless(b)?TONE:(CONFIG.LOOSE_DIACRITICS&&flat(a)===flat(b)?TONE:SUB));
   const D=Array.from({length:n+1},()=>new Array(m+1).fill(0));
   for(let i=1;i<=n;i++)D[i][0]=i*DEL;
   for(let j=1;j<=m;j++)D[0][j]=j*INS;
@@ -217,13 +220,17 @@ function align(T,H){
   return {st,cost:D[n][m]};
 }
 
-// Vần không có dấu thanh, nên bỏ qua dấu thanh; chấp nhận cả khi máy nghe thành từ có thêm phụ âm đầu (ay -> hay).
+// Vần đọc trơn (không đánh vần), bỏ qua dấu thanh. Máy hay nghe vần ngắn thành từ khác, nên chấp nhận:
+//  - đúng vần; - có thêm phụ âm đầu (ay -> hay); - nghe nhầm ă/â/ơ... (nếu LOOSE_DIACRITICS).
 function gradeVan(target,alts){
-  const t=toneless(norm(target)).replace(/\s/g,"");
+  const t0=toneless(norm(target)).replace(/\s/g,"");
+  const fit=(h,t)=> h===t || (h.length>t.length && h.length<=t.length+3 && h.endsWith(t));
   for(const a of alts){
-    const h=toneless(norm(a)).replace(/\s/g,"");
-    if(h===t || (h.length>t.length && h.length<=t.length+3 && h.endsWith(t)))
-      return {target,heard:a,status:"ok"};
+    const ws=words(a).map(w=>toneless(w)).filter(Boolean);
+    for(const h of ws){
+      if(fit(h,t0) || (CONFIG.LOOSE_DIACRITICS && fit(flat(h),flat(t0))))
+        return {target,heard:a,status:"ok"};
+    }
   }
   return {target,heard:alts[0]||"",status:"bad"};
 }
@@ -258,28 +265,36 @@ const itemCost = (kind,r)=> kind==="van" ? (r.status==="ok"?0:1) : r.words.reduc
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 function listen(o){ // o: {continuous,onText,onDone}
-  let finals=[],interim="",alts=[],stopped=false,lastErr=null,rec,done=false;
+  let finals=[],interim="",alts=[],extra=[],stopped=false,lastErr=null,rec,done=false,retries=0,gotAny=false;
   const FATAL=["not-allowed","service-not-allowed","audio-capture","network","language-not-supported"];
   function finish(){
     if(done)return; done=true;
     const text=(finals.join(" ")||interim).trim();
-    o.onDone({text,alts:alts.length?alts:(text?[text]:[]),error:lastErr});
+    const all=[...alts,...extra,...(text?[text]:[])].filter((x,i,a)=>x&&a.indexOf(x)===i);
+    const err=(lastErr==="no-speech"||lastErr==="aborted")?null:lastErr;
+    o.onDone({text,alts:all,error:err});
   }
   function make(){
     rec=new SR(); rec.lang=CONFIG.LANG; rec.interimResults=true;
-    rec.continuous=!!o.continuous; rec.maxAlternatives=o.continuous?1:5;
+    rec.continuous=!!o.continuous; rec.maxAlternatives=o.continuous?1:10;
     rec.onresult=e=>{
-      interim="";
+      interim=""; gotAny=true;
       for(let i=e.resultIndex;i<e.results.length;i++){
         const r=e.results[i];
-        if(r.isFinal){ finals.push(r[0].transcript); if(!o.continuous) alts=Array.from(r).map(x=>x.transcript); }
-        else interim+=r[0].transcript;
+        if(r.isFinal){
+          finals.push(r[0].transcript);
+          if(!o.continuous) Array.from(r).forEach(x=>{ if(!alts.includes(x.transcript)) alts.push(x.transcript); });
+        } else { interim+=r[0].transcript; if(!o.continuous&&!extra.includes(r[0].transcript)) extra.push(r[0].transcript); }
       }
       o.onText&&o.onText((finals.join(" ")+" "+interim).trim());
     };
     rec.onerror=e=>{ lastErr=e.error; };
     rec.onend=()=>{
-      if(o.continuous&&!stopped&&!lastErr){ try{ make(); rec.start(); return; }catch(_){} }
+      if(!stopped&&!FATAL.includes(lastErr||"")){
+        // đọc đoạn: nghe tiếp; đọc vần/từ: nếu máy chưa nghe được gì thì tự nghe lại (tối đa 2 lần)
+        const again=o.continuous || (!gotAny && retries<2);
+        if(again){ if(!o.continuous) retries++; lastErr=null; try{ make(); rec.start(); return; }catch(_){} }
+      }
       finish();
     };
   }
