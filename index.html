@@ -259,15 +259,51 @@ function summarize(kind,results){
 const itemCost = (kind,r)=> kind==="van" ? (r.status==="ok"?0:1) : r.words.reduce((a,x)=>a+1-credit(x.st),0);
 
 /* =====================  NHẬN DIỆN GIỌNG NÓI  ===================== */
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+const DEBUG = /[?&]debug/.test(location.search);
+const ssGet=k=>{try{return sessionStorage.getItem(k)}catch(_){return null}};
+const ssSet=(k,v)=>{try{sessionStorage.setItem(k,v)}catch(_){}};
+const ssDel=k=>{try{sessionStorage.removeItem(k)}catch(_){}};
+let dlog=[]; try{ dlog=JSON.parse(ssGet("tdl-dlog")||"[]"); }catch(_){}
+function dbg(m){ dlog.push((Date.now()%100000/1000).toFixed(1)+" "+m); if(dlog.length>60) dlog.shift(); ssSet("tdl-dlog",JSON.stringify(dlog));
+  const el=document.getElementById("dbg"); if(el) el.textContent=dlog.join("\n"); }
+// Safari trên iPhone/iPad hay chỉ nghe được phiên đầu tiên của mỗi lần tải trang.
+// Nên trên iPhone, sau mỗi phiên nghe app tự tải lại trang (giữ nguyên bài đang đọc) để micro luôn "mới".
+let SESSIONS=0;
+const FRESH = IOS && CONFIG.IOS_RELOAD!==false;
+function freshRender(){
+  if(FRESH&&SESSIONS>0){
+    try{
+      if(S.run&&S.run.phase==="listening") S.run.phase="idle";
+      if(S.para&&S.para.phase==="listening") S.para.phase="idle";
+      if(S.fix&&S.fix.phase==="listening") S.fix.phase="idle";
+      ssSet("tdl-resume",JSON.stringify({screen:S.screen,bai:S.bai,step:S.step,res:S.res,run:S.run,para:S.para,fix:S.fix}));
+      dbg("tải lại trang"); location.reload(); return;
+    }catch(_){}
+  }
+  render();
+}
+// Báo lỗi sau một phiên nghe không có kết quả
+function afterFail(error,base){
+  let text=micMessage(error)||base, reload=true;
+  if(error==="hang"){
+    const n=(+ssGet("tdl-hang")||0)+1; ssSet("tdl-hang",n);
+    if(n>=3){ text="Micro điện thoại đang bị kẹt. Em vuốt tắt hẳn Safari rồi mở lại nhé."; reload=false; }
+    else text="Micro vừa được làm mới. Em bấm micro để đọc lại nhé.";
+  } else if(error&&!micMessage(error)) text+=" (mã lỗi: "+error+")";
+  return {text,reload};
+}
+
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 function listen(o){ // o: {continuous,autoStop,maxWait,noRestart,hardMs,onText,onDone}
-  let finals=[],interim="",alts=[],extra=[],stopped=false,lastErr=null,rec,done=false,gotAny=false,tSil=null,tWait=null,tHard=null;
+  let finals=[],interim="",alts=[],extra=[],stopped=false,lastErr=null,rec,done=false,gotAny=false,tSil=null,tWait=null,tHard=null,tHang=null,started=false;
+  SESSIONS++; dbg("phiên "+SESSIONS+(o.continuous?" liên tục":" một lần"));
   const FATAL=["not-allowed","service-not-allowed","audio-capture","network","language-not-supported"];
-  const clr=()=>{clearTimeout(tSil);clearTimeout(tWait);clearTimeout(tHard);};
+  const clr=()=>{clearTimeout(tSil);clearTimeout(tWait);clearTimeout(tHard);clearTimeout(tHang);};
   function finish(){
     if(done)return; done=true; clr();
-    try{ rec.onresult=rec.onerror=rec.onend=null; rec.abort(); }catch(_){}  // nhả micro, không để phiên cũ treo
+    try{ rec.onresult=rec.onerror=rec.onend=rec.onstart=rec.onaudiostart=rec.onspeechstart=null; rec.abort(); }catch(_){}  // nhả micro, không để phiên cũ treo
     const text=(finals.join(" ")||interim).trim();
     const all=[...alts,...extra,...(text?[text]:[])].filter((x,i,a)=>x&&a.indexOf(x)===i);
     const err=(lastErr==="no-speech"||lastErr==="aborted")?null:lastErr;
@@ -282,8 +318,11 @@ function listen(o){ // o: {continuous,autoStop,maxWait,noRestart,hardMs,onText,o
   function make(){
     rec=new SR(); rec.lang=CONFIG.LANG; rec.interimResults=true;
     rec.continuous=!!o.continuous; rec.maxAlternatives=o.continuous?1:10;
+    rec.onstart=()=>{started=true;dbg("start");};
+    rec.onaudiostart=()=>{started=true;dbg("audiostart");};
+    rec.onspeechstart=()=>dbg("speechstart");
     rec.onresult=e=>{
-      interim=""; gotAny=true;
+      interim=""; gotAny=true; started=true; ssDel("tdl-hang");
       for(let i=e.resultIndex;i<e.results.length;i++){
         const r=e.results[i];
         if(r.isFinal){
@@ -294,8 +333,9 @@ function listen(o){ // o: {continuous,autoStop,maxWait,noRestart,hardMs,onText,o
       o.onText&&o.onText((finals.join(" ")+" "+interim).trim());
       if(o.autoStop){ clearTimeout(tSil); tSil=setTimeout(stopNow,o.autoStop); }  // đọc xong một từ, im lặng một chút thì tự dừng
     };
-    rec.onerror=e=>{ lastErr=e.error; };
+    rec.onerror=e=>{ lastErr=e.error; started=true; dbg("error "+e.error); };
     rec.onend=()=>{
+      dbg("end");
       // đọc đoạn: hết phiên thì nghe tiếp. Đọc từ: không tự bật lại, em bấm micro lại là được.
       if(!stopped&&!o.noRestart&&o.continuous&&!FATAL.includes(lastErr||"")){
         lastErr=null; try{ make(); rec.start(); return; }catch(_){}
@@ -305,11 +345,13 @@ function listen(o){ // o: {continuous,autoStop,maxWait,noRestart,hardMs,onText,o
   }
   make();
   try{ rec.start(); }catch(e){ lastErr="start-failed"; finish(); return {stop(){},abort(){}}; }
+  if(IOS) tHang=setTimeout(()=>{ if(!started&&!done){ lastErr="hang"; dbg("HANG: micro không phản hồi"); finish(); } },6000);
   if(o.maxWait) tWait=setTimeout(()=>{ if(!gotAny) stopNow(); },o.maxWait);  // chờ mãi không nghe thấy gì thì thôi
   return { stop:stopNow,
            abort(){ stopped=true; done=true; clr(); try{ rec.onresult=rec.onerror=rec.onend=null; rec.abort(); }catch(_){} } };
 }
 function micMessage(err){
+  if(err==="hang") return "Micro điện thoại bị kẹt.";
   if(err==="not-allowed"||err==="service-not-allowed") return "Trình duyệt chưa cho dùng micro. Bấm vào biểu tượng ổ khóa cạnh địa chỉ trang, chọn Cho phép micro, rồi bấm lại.";
   if(err==="audio-capture") return "Máy không tìm thấy micro. Em kiểm tra micro rồi thử lại nhé.";
   if(err==="network") return "Máy cần có mạng để nghe giọng đọc. Em kiểm tra wifi rồi thử lại nhé.";
@@ -327,16 +369,20 @@ const mark=st=>st==="ok"?"✓":st==="near"?"~":"✗";
 
 async function postResult(p){
   if(!CONFIG.ENDPOINT) return "nolink";
+  const body=JSON.stringify(p);                                  // text/plain: không cần preflight
   try{
-    const r=await fetch(CONFIG.ENDPOINT,{method:"POST",body:JSON.stringify(p)}); // text/plain: không cần preflight
+    const r=await fetch(CONFIG.ENDPOINT,{method:"POST",body});
     const j=await r.json(); return j.ok?"sent":"fail";
-  }catch(_){ return "fail"; }
+  }catch(_){
+    // Safari đôi khi không cho đọc phản hồi dù Google đã nhận. Gửi lại kiểu không đọc phản hồi (trùng mã thì bảng tính bỏ qua).
+    try{ await fetch(CONFIG.ENDPOINT,{method:"POST",body,mode:"no-cors"}); return "maybe"; }catch(__){ return "fail"; }
+  }
 }
 async function flushQueue(){
   if(!CONFIG.ENDPOINT) return;
   const q=ls.get("tdl-queue",[]); if(!q.length) return;
   const left=[];
-  for(const p of q){ if((await postResult(p))!=="sent") left.push(p); }
+  for(const p of q){ const r=await postResult(p); if(r!=="sent"&&r!=="maybe") left.push(p); }
   ls.set("tdl-queue",left); if(S.screen==="home") render();
 }
 
@@ -353,21 +399,34 @@ const unsupported=()=>SR?"":`<div class="banner" role="alert">Trình duyệt nà
 
 function render(){
   ({login:vLogin,home:vHome,items:vItems,para:vPara,result:vResult,fix:vFix})[S.screen]();
+  if(DEBUG){ const d=document.createElement("pre"); d.id="dbg"; d.style.cssText="margin-top:24px;padding:10px;background:#111;color:#9f9;font-size:11px;white-space:pre-wrap;border-radius:10px"; d.textContent=dlog.join("\n"); app.appendChild(d); }
 }
 
 /* --- bảng xếp hạng (dữ liệu từ Google Sheet) --- */
-S.board=null; S.loading=false;
+S.board=null; S.loading=false; S.boardErr=""; S.boardTry=0;
+function jsonp(url){ // cách dự phòng khi trình duyệt không cho đọc trực tiếp
+  return new Promise((res,rej)=>{
+    const cb="tdl_cb"+Date.now(), sc=document.createElement("script");
+    const done=()=>{clearTimeout(t);delete window[cb];sc.remove();};
+    const t=setTimeout(()=>{done();rej(new Error("hết thời gian chờ"));},12000);
+    window[cb]=d=>{done();res(d);};
+    sc.onerror=()=>{done();rej(new Error("không tải được"));};
+    sc.src=url+(url.includes("?")?"&":"?")+"callback="+cb; document.head.appendChild(sc);
+  });
+}
 async function loadBoard(){
-  if(!CONFIG.ENDPOINT){ S.board={rows:[],at:Date.now()}; return true; }
-  try{
-    const r=await fetch(CONFIG.ENDPOINT+(CONFIG.ENDPOINT.includes("?")?"&":"?")+"action=bxh");
-    const j=await r.json(); if(!j.ok) throw 0;
-    S.board={rows:j.rows,at:Date.now()}; return true;
-  }catch(_){ return false; }
+  if(!CONFIG.ENDPOINT){ S.board={rows:[],at:Date.now()}; S.boardErr=""; return true; }
+  const url=CONFIG.ENDPOINT+(CONFIG.ENDPOINT.includes("?")?"&":"?")+"action=bxh";
+  let j=null, why="";
+  try{ j=await (await fetch(url)).json(); }
+  catch(e){ why=String(e&&e.message||e); try{ j=await jsonp(url); }catch(e2){ why+=" / "+String(e2&&e2.message||e2); } }
+  if(j&&j.ok&&Array.isArray(j.rows)){ S.board={rows:j.rows,at:Date.now()}; S.boardErr=""; dbg("bảng điểm: "+j.rows.length+" dòng"); return true; }
+  S.boardErr=j?"Địa chỉ Google chưa cập nhật bản mới (thiếu bảng xếp hạng). Thầy/cô cần triển khai lại Code.gs.":"Không kết nối được bảng điểm ("+why+").";
+  dbg("bảng điểm lỗi: "+S.boardErr); return false;
 }
 function boardRows(){
   const map={};
-  (S.board?S.board.rows:[]).forEach(r=>{map[r.n+"|"+r.b]={n:r.n,b:+r.b,s:+r.s,p:+r.p};});
+  (S.board?S.board.rows:[]).forEach(r=>{const n=String(r.n).normalize("NFC").trim(); map[n+"|"+r.b]={n,b:+r.b,s:+r.s,p:+r.p};});
   const mine=ls.get("tdl-best",{})[S.name]||{};
   for(const b in mine){ const k=S.name+"|"+b; if(!map[k]||map[k].s<mine[b].score) map[k]={n:S.name,b:+b,s:mine[b].score,p:mine[b].pct}; }
   return Object.values(map);
@@ -428,10 +487,10 @@ async function syncFix(){
     rec.dirty=false; saveFix(b,rec);
     const p={...rec.base,id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),ts:new Date().toISOString(),
       pct:Math.floor(fixP(rec)),chi_tiet:"ĐỌC LẠI, còn sai: "+(rec.items.map(x=>x.t).join(", ")||"không")};
-    if((await postResult(p))!=="sent"){ const q=ls.get("tdl-queue",[]); q.push(p); ls.set("tdl-queue",q); }
+    { const r=await postResult(p); if(r!=="sent"&&r!=="maybe"){ const q=ls.get("tdl-queue",[]); q.push(p); ls.set("tdl-queue",q); } }
   }
 }
-function startFix(){ S.fix={i:0,phase:"idle",msg:""}; go("fix"); }
+function startFix(){ S.fix={i:0,phase:"idle",msg:""}; clearAll(); S.screen="fix"; freshRender(); window.scrollTo(0,0); }
 function vFix(){
   const F=S.fix, list=fixList(), on=F.phase==="listening";
   if(F.i>=list.length) F.i=0;
@@ -454,7 +513,7 @@ function vFix(){
   </div>`;
   document.getElementById("back").onclick=()=>{go("home"); syncFix();};
   if(!x) return;
-  document.getElementById("skip").onclick=()=>{clearAll();F.i++;F.phase="idle";F.msg="";render();};
+  document.getElementById("skip").onclick=()=>{clearAll();F.i++;F.phase="idle";F.msg="";freshRender();};
   document.getElementById("mic").onclick=()=>{
     if(on){ S.ctl&&S.ctl.stop(); return; }
     if(!SR){F.msg="Trình duyệt này chưa nghe được giọng nói.";render();return;}
@@ -463,14 +522,14 @@ function vFix(){
       onText:t=>{const l=document.getElementById("live"); if(l) l.textContent=t||"…";},
       onDone:({alts,error})=>{
         S.ctl=null; F.phase="idle";
-        const m=micMessage(error);
-        if(m||!alts.length) F.msg=m||"Máy chưa nghe rõ. Em đọc to hơn nhé.";
+        let fl=true;
+        if(error||!alts.length){ const f=afterFail(error,"Máy chưa nghe rõ. Em đọc to hơn nhé."); F.msg=f.text; fl=f.reload; }
         else if(itemCost(x.k==="van"?"van":"tu",x.k==="van"?gradeVan(x.t,alts):gradePhrase(x.t,alts))===0){
           const rec=myFix()[x.b]; rec.items=rec.items.filter(y=>!(y.k===x.k&&y.t===x.t)); rec.dirty=true; saveFix(x.b,rec);
           F.msg="Đúng rồi! “"+x.t+"” đã được cộng lại.";
           if(!rec.items.length) syncFix();
         } else F.msg="Chưa đúng, máy nghe được “"+alts[0]+"”. Em đọc lại nhé.";
-        render();
+        fl?freshRender():render();
       }});
   };
 }
@@ -525,8 +584,8 @@ function vLogin(){
 
 /* --- màn hình chính: một nút Học + thanh tiến độ + bảng thi đua --- */
 function vHome(){
-  if(!S.board||Date.now()-S.board.at>20000){
-    if(!S.loading){ S.loading=true; loadBoard().then(ok=>{S.loading=false; if(ok&&S.screen==="home") render();}); }
+  if((!S.board||Date.now()-S.board.at>20000)&&!S.loading&&Date.now()-S.boardTry>15000){
+    S.loading=true; S.boardTry=Date.now(); loadBoard().then(ok=>{S.loading=false; if(S.screen==="home") render();});
   }
   const myDone=new Set(boardRows().filter(r=>r.n===S.name).map(r=>r.b));
   const me=rankAll().find(r=>r.n===S.name), myPct=me?me.pct:0, nFix=fixList().length;
@@ -546,7 +605,7 @@ function vHome(){
     ${nFix?`<button class="btn ghost" id="fixBtn" type="button">Đọc lại (${nFix} mục) để được cộng phần trăm</button>`:""}
     <h2 style="font-size:1.3rem;margin-top:8px">Bảng thi đua cả lớp</h2>
     <div class="muted" style="margin-top:-8px">Bạn nào hoàn thành nhiều bài và đọc đúng nhiều hơn thì xếp trên.</div>
-    <div class="card">${S.board?rankAllHtml():`<div class="muted">Đang tải bảng thi đua…</div>`}</div>
+    <div class="card">${S.board?rankAllHtml():S.boardErr?`<div class="banner" style="margin:0">${esc(S.boardErr)} <button class="link" id="rbBtn" type="button">Thử lại</button></div>`:`<div class="muted">Đang tải bảng thi đua…</div>`}</div>
     ${!CONFIG.ENDPOINT?`<div class="note">Chế độ thử: điểm chưa được gửi cho giáo viên, bảng thi đua chỉ có điểm trên máy này.</div>`:""}
     ${q?`<div class="note">${q} bài chưa gửi được. App sẽ tự gửi lại khi có mạng. <button class="link" id="retry" type="button">Gửi lại ngay</button></div>`:""}
   </div>`;
@@ -555,6 +614,7 @@ function vHome(){
   document.getElementById("learn").onclick=()=>startBai(pickBai());
   const fb=document.getElementById("fixBtn"); if(fb) fb.onclick=startFix;
   const r=document.getElementById("retry"); if(r) r.onclick=flushQueue;
+  const rb=document.getElementById("rbBtn"); if(rb) rb.onclick=()=>{S.boardTry=0;S.boardErr="";render();};
 }
 
 function startBai(n){
@@ -571,7 +631,7 @@ function startStep(){
     S.run={kind,items:b[kind],i:0,tries:0,phase:"idle",best:null,results:[],cur:null,msg:""};
     S.screen="items";
   }
-  render(); window.scrollTo(0,0);
+  freshRender(); window.scrollTo(0,0);
 }
 function head(){
   return `${brand()}${unsupported()}
@@ -614,7 +674,7 @@ function vItems(){
   bindBack();
   const mic=document.getElementById("mic"); if(mic) mic.onclick=()=>listening?S.ctl&&S.ctl.stop():itemListen();
   const nx=document.getElementById("next"); if(nx) nx.onclick=itemNext;
-  const ag=document.getElementById("again"); if(ag) ag.onclick=()=>{R.phase="idle";R.cur=null;R.msg="";render();itemListen();};
+  const ag=document.getElementById("again"); if(ag) ag.onclick=()=>{R.phase="idle";R.cur=null;R.msg="";if(FRESH&&SESSIONS>0){R.msg="Em bấm micro để đọc lại nhé.";freshRender();}else itemListen();};
   const sk=document.getElementById("skip"); if(sk) sk.onclick=()=>{ if(!R.best) R.best=R.kind==="van"?gradeVan(R.items[R.i],[]):gradePhrase(R.items[R.i],[]); itemNext(); };
 }
 function itemListen(){
@@ -624,8 +684,7 @@ function itemListen(){
     onText:t=>{const l=document.getElementById("live"); if(l) l.textContent=t||"…";},
     onDone:({alts,error})=>{
       S.ctl=null;
-      const m=micMessage(error);
-      if(m||!alts.length){ R.phase="idle"; R.msg=m||"Em chưa nói gì, hoặc máy chưa nghe rõ. Bấm micro và đọc to hơn nhé."; render(); return; }
+      if(error||!alts.length){ const f=afterFail(error,"Em chưa nói gì, hoặc máy chưa nghe rõ. Bấm micro và đọc to hơn nhé."); R.phase="idle"; R.msg=f.text; f.reload?freshRender():render(); return; }
       R.tries++;
       const cur=R.kind==="van"?gradeVan(R.items[R.i],alts):gradePhrase(R.items[R.i],alts);
       R.cur=cur; if(!R.best||itemCost(R.kind,cur)<itemCost(R.kind,R.best)) R.best=cur;
@@ -638,7 +697,7 @@ function itemNext(){
   R.results[R.i]=R.best||(R.kind==="van"?gradeVan(R.items[R.i],[]):gradePhrase(R.items[R.i],[]));
   R.i++; R.tries=0; R.best=null; R.cur=null; R.msg=""; R.phase="idle";
   if(R.i>=R.items.length){ S.res[R.kind]={items:R.results,sum:summarize(R.kind,R.results)}; S.step++; startStep(); }
-  else render();
+  else freshRender();
 }
 
 /* --- đọc đoạn --- */
@@ -672,7 +731,7 @@ function vPara(){
   </div>`;
   bindBack();
   const mic=document.getElementById("mic"); if(mic) mic.onclick=()=>listening?S.ctl&&S.ctl.stop():paraListen();
-  const ag=document.getElementById("again"); if(ag) ag.onclick=()=>{P.phase="idle";P.cur=null;P.msg="";render();paraListen();};
+  const ag=document.getElementById("again"); if(ag) ag.onclick=()=>{P.phase="idle";P.cur=null;P.msg="";if(FRESH&&SESSIONS>0){P.msg="Em bấm micro để đọc lại nhé.";freshRender();}else paraListen();};
   const fi=document.getElementById("finish"); if(fi) fi.onclick=finalize;
 }
 function paraListen(){
@@ -687,8 +746,8 @@ function paraListen(){
       const pt=document.getElementById("paraText"); if(pt) pt.innerHTML=paraHtml(P,live);
     },
     onDone:({text,error})=>{
-      S.ctl=null; const m=micMessage(error);
-      if(m||!text){ P.phase="idle"; P.msg=m||"Em chưa nói gì, hoặc máy chưa nghe rõ. Bấm micro và đọc to hơn nhé."; render(); return; }
+      S.ctl=null;
+      if(error||!text){ const f=afterFail(error,"Em chưa nói gì, hoặc máy chưa nghe rõ. Bấm micro và đọc to hơn nhé."); P.phase="idle"; P.msg=f.text; f.reload?freshRender():render(); return; }
       P.tries++;
       const r=align(P.target,words(text));
       const w=P.target.map((x,i)=>({w:x,st:r.st[i]}));
@@ -738,13 +797,13 @@ function finalize(){
   };
   if(CONFIG.ENDPOINT){
     postResult(payload).then(r=>{
-      if(r!=="sent"){ const q=ls.get("tdl-queue",[]); q.push(payload); ls.set("tdl-queue",q); }
+      if(r!=="sent"&&r!=="maybe"){ const q=ls.get("tdl-queue",[]); q.push(payload); ls.set("tdl-queue",q); }
       return afterSend(r);
     });
   } else afterSend("nolink");
 }
 function updSend(){ const el=document.getElementById("sendState"); if(!el)return;
-  const m={sending:["near","Đang gửi cho giáo viên…"],sent:["ok","Đã gửi điểm cho giáo viên"],fail:["bad","Chưa gửi được. App sẽ tự gửi lại khi có mạng"],nolink:["near","Chế độ thử: điểm chưa được gửi đi"]}[S.send];
+  const m={sending:["near","Đang gửi cho giáo viên…"],sent:["ok","Đã gửi điểm cho giáo viên"],maybe:["near","Đã gửi, nhưng máy chưa xác nhận được. Thầy/cô kiểm tra trang KetQua"],fail:["bad","Chưa gửi được. App sẽ tự gửi lại khi có mạng"],nolink:["near","Chế độ thử: điểm chưa được gửi đi"]}[S.send];
   el.className="pill "+m[0]; el.textContent=m[1]; }
 function fillRank(){
   const el=document.getElementById("rankBox"); if(!el)return;
@@ -791,8 +850,16 @@ function vResult(){
 window.addEventListener("online",flushQueue);
 document.addEventListener("visibilitychange",()=>{ if(document.hidden&&S.ctl){ S.ctl.abort(); S.ctl=null; if(S.screen==="items"){S.run.phase="idle";render();} if(S.screen==="para"){S.para.phase="idle";render();} if(S.screen==="fix"){S.fix.phase="idle";render();} } });
 window.__tdl={norm,toneless,align,gradeVan,gradePhrase,summarize,BAI,S,CONFIG};
+CONFIG.STUDENTS=CONFIG.STUDENTS.map(x=>x.normalize("NFC").trim());
+S.name=String(S.name||"").normalize("NFC").trim();
 if(!CONFIG.STUDENTS.includes(S.name)) S.name="";
-S.screen=S.name?"home":"login"; render(); flushQueue(); syncFix();
+S.screen=S.name?"home":"login";
+try{ // quay lại đúng chỗ đang đọc sau khi trang tự tải lại
+  const rs=JSON.parse(ssGet("tdl-resume")||"null"); ssDel("tdl-resume");
+  if(rs&&S.name&&["items","para","fix"].includes(rs.screen)){ S.screen=rs.screen; S.bai=rs.bai; S.step=rs.step; S.res=rs.res||{}; S.run=rs.run; S.para=rs.para; S.fix=rs.fix; dbg("khôi phục "+rs.screen); }
+}catch(_){}
+if(DEBUG) dbg("UA "+navigator.userAgent.slice(0,90)+" | iOS="+IOS);
+render(); flushQueue(); syncFix();
 </script>
 </body>
 </html>
