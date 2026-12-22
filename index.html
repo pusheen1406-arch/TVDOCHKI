@@ -261,15 +261,23 @@ const itemCost = (kind,r)=> kind==="van" ? (r.status==="ok"?0:1) : r.words.reduc
 /* =====================  NHẬN DIỆN GIỌNG NÓI  ===================== */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-function listen(o){ // o: {continuous,onText,onDone}
-  let finals=[],interim="",alts=[],extra=[],stopped=false,lastErr=null,rec,done=false,retries=0,gotAny=false;
+function listen(o){ // o: {continuous,autoStop,maxWait,noRestart,hardMs,onText,onDone}
+  let finals=[],interim="",alts=[],extra=[],stopped=false,lastErr=null,rec,done=false,gotAny=false,tSil=null,tWait=null,tHard=null;
   const FATAL=["not-allowed","service-not-allowed","audio-capture","network","language-not-supported"];
+  const clr=()=>{clearTimeout(tSil);clearTimeout(tWait);clearTimeout(tHard);};
   function finish(){
-    if(done)return; done=true;
+    if(done)return; done=true; clr();
+    try{ rec.onresult=rec.onerror=rec.onend=null; rec.abort(); }catch(_){}  // nhả micro, không để phiên cũ treo
     const text=(finals.join(" ")||interim).trim();
     const all=[...alts,...extra,...(text?[text]:[])].filter((x,i,a)=>x&&a.indexOf(x)===i);
     const err=(lastErr==="no-speech"||lastErr==="aborted")?null:lastErr;
     o.onDone({text,alts:all,error:err});
+  }
+  // Dừng nghe. Nếu trình duyệt (nhất là Safari iPhone) không báo "đã dừng" thì tự cắt sau hardMs để màn hình không bị đứng.
+  function stopNow(){
+    if(done)return; stopped=true; clearTimeout(tSil); clearTimeout(tWait);
+    try{ rec.stop(); }catch(_){ finish(); return; }
+    clearTimeout(tHard); tHard=setTimeout(finish,o.hardMs||3000);
   }
   function make(){
     rec=new SR(); rec.lang=CONFIG.LANG; rec.interimResults=true;
@@ -284,21 +292,22 @@ function listen(o){ // o: {continuous,onText,onDone}
         } else { interim+=r[0].transcript; if(!o.continuous&&!extra.includes(r[0].transcript)) extra.push(r[0].transcript); }
       }
       o.onText&&o.onText((finals.join(" ")+" "+interim).trim());
+      if(o.autoStop){ clearTimeout(tSil); tSil=setTimeout(stopNow,o.autoStop); }  // đọc xong một từ, im lặng một chút thì tự dừng
     };
     rec.onerror=e=>{ lastErr=e.error; };
     rec.onend=()=>{
-      if(!stopped&&!FATAL.includes(lastErr||"")){
-        // đọc đoạn: nghe tiếp; đọc vần/từ: nếu máy chưa nghe được gì thì tự nghe lại (tối đa 2 lần)
-        const again=o.continuous || (!gotAny && retries<2);
-        if(again){ if(!o.continuous) retries++; lastErr=null; try{ make(); rec.start(); return; }catch(_){} }
+      // đọc đoạn: hết phiên thì nghe tiếp. Đọc từ: không tự bật lại, em bấm micro lại là được.
+      if(!stopped&&!o.noRestart&&o.continuous&&!FATAL.includes(lastErr||"")){
+        lastErr=null; try{ make(); rec.start(); return; }catch(_){}
       }
       finish();
     };
   }
   make();
-  try{ rec.start(); }catch(e){ lastErr="start-failed"; finish(); }
-  return { stop(){ stopped=true; try{rec.stop();}catch(_){finish();} },
-           abort(){ stopped=true; done=true; try{rec.abort();}catch(_){} } };
+  try{ rec.start(); }catch(e){ lastErr="start-failed"; finish(); return {stop(){},abort(){}}; }
+  if(o.maxWait) tWait=setTimeout(()=>{ if(!gotAny) stopNow(); },o.maxWait);  // chờ mãi không nghe thấy gì thì thôi
+  return { stop:stopNow,
+           abort(){ stopped=true; done=true; clr(); try{ rec.onresult=rec.onerror=rec.onend=null; rec.abort(); }catch(_){} } };
 }
 function micMessage(err){
   if(err==="not-allowed"||err==="service-not-allowed") return "Trình duyệt chưa cho dùng micro. Bấm vào biểu tượng ổ khóa cạnh địa chỉ trang, chọn Cho phép micro, rồi bấm lại.";
@@ -450,7 +459,7 @@ function vFix(){
     if(on){ S.ctl&&S.ctl.stop(); return; }
     if(!SR){F.msg="Trình duyệt này chưa nghe được giọng nói.";render();return;}
     F.phase="listening"; F.msg=""; render();
-    S.ctl=listen({continuous:false,
+    S.ctl=listen({continuous:true,autoStop:1500,maxWait:10000,noRestart:true,hardMs:1500,
       onText:t=>{const l=document.getElementById("live"); if(l) l.textContent=t||"…";},
       onDone:({alts,error})=>{
         S.ctl=null; F.phase="idle";
@@ -611,7 +620,7 @@ function vItems(){
 function itemListen(){
   const R=S.run; if(!SR){R.msg="Trình duyệt này chưa nghe được giọng nói.";render();return;}
   R.phase="listening"; R.msg=""; render();
-  S.ctl=listen({continuous:false,
+  S.ctl=listen({continuous:true,autoStop:1500,maxWait:10000,noRestart:true,hardMs:1500,
     onText:t=>{const l=document.getElementById("live"); if(l) l.textContent=t||"…";},
     onDone:({alts,error})=>{
       S.ctl=null;
