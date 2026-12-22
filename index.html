@@ -269,10 +269,23 @@ function dbg(m){ dlog.push((Date.now()%100000/1000).toFixed(1)+" "+m); if(dlog.l
   const el=document.getElementById("dbg"); if(el) el.textContent=dlog.join("\n"); }
 // Safari trên iPhone/iPad hay chỉ nghe được phiên đầu tiên của mỗi lần tải trang.
 // Nên trên iPhone, sau mỗi phiên nghe app tự tải lại trang (giữ nguyên bài đang đọc) để micro luôn "mới".
+const FATAL_ERR=["not-allowed","service-not-allowed","audio-capture","network","language-not-supported"];
 let SESSIONS=0;
-const FRESH = IOS && CONFIG.IOS_RELOAD!==false;
+// Cách nghe trên iPhone/iPad (tự đổi nếu 2 lần liền máy không nghe thấy tiếng):
+//   fresh  = mỗi lần bấm micro tạo bộ nghe mới (mặc định)
+//   shared = dùng lại một bộ nghe duy nhất
+//   reload = tải lại trang sau mỗi lần nghe
+// Có thể ép thử bằng cách thêm ?mode=shared (hoặc fresh, reload) vào cuối link.
+const IOS_MODES=["fresh","shared","reload"];
+const lcGet=k=>{try{return localStorage.getItem(k)}catch(_){return null}};
+const lcSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
+let iosMode=(()=>{ const q=(location.search.match(/[?&]mode=(\w+)/)||[])[1];
+  if(IOS_MODES.includes(q)) return q;
+  const m=lcGet("tdl-ios-mode"); return IOS_MODES.includes(m)?m:"fresh"; })();
+const isFresh=()=>IOS&&iosMode==="reload";
+let SHARED=null, SHARED_BUSY=false, TOKEN=0;
 function freshRender(){
-  if(FRESH&&SESSIONS>0){
+  if(isFresh()&&SESSIONS>0){
     try{
       if(S.run&&S.run.phase==="listening") S.run.phase="idle";
       if(S.para&&S.para.phase==="listening") S.para.phase="idle";
@@ -284,30 +297,39 @@ function freshRender(){
   render();
 }
 // Báo lỗi sau một phiên nghe không có kết quả
-function afterFail(error,base){
+function afterFail(error,base,speech){
   let text=micMessage(error)||base, reload=true;
   if(error==="hang"){
     const n=(+ssGet("tdl-hang")||0)+1; ssSet("tdl-hang",n);
     if(n>=3){ text="Micro điện thoại đang bị kẹt. Em vuốt tắt hẳn Safari rồi mở lại nhé."; reload=false; }
     else text="Micro vừa được làm mới. Em bấm micro để đọc lại nhé.";
   } else if(error&&!micMessage(error)) text+=" (mã lỗi: "+error+")";
+  // iPhone hai lần liền không nghe thấy tiếng nào: tự đổi cách nghe cho lần sau
+  if(IOS&&!speech&&!FATAL_ERR.includes(error||"")){
+    const n=(+ssGet("tdl-nospeech")||0)+1; ssSet("tdl-nospeech",n);
+    if(n>=2){
+      iosMode=IOS_MODES[(IOS_MODES.indexOf(iosMode)+1)%IOS_MODES.length]; lcSet("tdl-ios-mode",iosMode); ssDel("tdl-nospeech");
+      dbg("đổi cách nghe: "+iosMode); text+=" Em bấm micro thử lại nhé.";
+    }
+  }
   return {text,reload};
 }
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 function listen(o){ // o: {continuous,autoStop,maxWait,noRestart,hardMs,onText,onDone}
-  let finals=[],interim="",alts=[],extra=[],stopped=false,lastErr=null,rec,done=false,gotAny=false,tSil=null,tWait=null,tHard=null,tHang=null,started=false;
+  let finals=[],interim="",alts=[],extra=[],stopped=false,lastErr=null,rec,done=false,gotAny=false,tSil=null,tWait=null,tHard=null,tHang=null,started=false,speech=false,ended=false,shared=false;
   SESSIONS++; dbg("phiên "+SESSIONS+(o.continuous?" liên tục":" một lần"));
   const FATAL=["not-allowed","service-not-allowed","audio-capture","network","language-not-supported"];
   const clr=()=>{clearTimeout(tSil);clearTimeout(tWait);clearTimeout(tHard);clearTimeout(tHang);};
   function finish(){
     if(done)return; done=true; clr();
-    try{ rec.onresult=rec.onerror=rec.onend=rec.onstart=rec.onaudiostart=rec.onspeechstart=null; rec.abort(); }catch(_){}  // nhả micro, không để phiên cũ treo
+    try{ rec.onresult=rec.onerror=rec.onend=rec.onstart=rec.onaudiostart=rec.onspeechstart=rec.onsoundstart=rec.onspeechend=rec.onnomatch=null; if(!(shared&&ended)) rec.abort(); }catch(_){}  // nhả micro, không để phiên cũ treo
+    if(shared&&!ended){ SHARED=null; SHARED_BUSY=false; }   // bộ nghe dùng chung chưa kết thúc sạch: bỏ đi, lần sau tạo bộ mới
     const text=(finals.join(" ")||interim).trim();
     const all=[...alts,...extra,...(text?[text]:[])].filter((x,i,a)=>x&&a.indexOf(x)===i);
     const err=(lastErr==="no-speech"||lastErr==="aborted")?null:lastErr;
-    o.onDone({text,alts:all,error:err});
+    o.onDone({text,alts:all,error:err,speech});
   }
   // Dừng nghe. Nếu trình duyệt (nhất là Safari iPhone) không báo "đã dừng" thì tự cắt sau hardMs để màn hình không bị đứng.
   function stopNow(){
@@ -316,13 +338,21 @@ function listen(o){ // o: {continuous,autoStop,maxWait,noRestart,hardMs,onText,o
     clearTimeout(tHard); tHard=setTimeout(finish,o.hardMs||3000);
   }
   function make(){
-    rec=new SR(); rec.lang=CONFIG.LANG; rec.interimResults=true;
+    if(IOS&&iosMode==="shared"&&!SHARED_BUSY){ rec=SHARED||(SHARED=new SR()); shared=true; SHARED_BUSY=true; } else { rec=new SR(); shared=false; }
+    const tok=++TOKEN, cur=()=>tok===TOKEN;   // bỏ qua tin báo muộn của phiên cũ
+    ended=false;
+    rec.lang=CONFIG.LANG; rec.interimResults=true;
     rec.continuous=!!o.continuous; rec.maxAlternatives=o.continuous?1:10;
-    rec.onstart=()=>{started=true;dbg("start");};
-    rec.onaudiostart=()=>{started=true;dbg("audiostart");};
-    rec.onspeechstart=()=>dbg("speechstart");
+    rec.onstart=()=>{ if(!cur())return; started=true;dbg("start");};
+    rec.onaudiostart=()=>{ if(!cur())return; started=true;dbg("audiostart");};
+    rec.onsoundstart=()=>{ if(!cur())return; dbg("soundstart");};
+    rec.onspeechstart=()=>{ if(!cur())return; speech=true; ssDel("tdl-nospeech"); dbg("speechstart");};
+    rec.onspeechend=()=>{ if(!cur())return; dbg("speechend");};
+    rec.onnomatch=()=>{ if(!cur())return; dbg("nomatch");};
     rec.onresult=e=>{
-      interim=""; gotAny=true; started=true; ssDel("tdl-hang");
+      if(!cur())return;
+      interim=""; gotAny=true; speech=true; started=true; ssDel("tdl-hang"); ssDel("tdl-nospeech");
+      { const r0=e.results[e.results.length-1]; dbg((r0.isFinal?"KQ cuối: ":"KQ tạm: ")+String(r0[0].transcript).slice(0,40)); }
       for(let i=e.resultIndex;i<e.results.length;i++){
         const r=e.results[i];
         if(r.isFinal){
@@ -333,8 +363,10 @@ function listen(o){ // o: {continuous,autoStop,maxWait,noRestart,hardMs,onText,o
       o.onText&&o.onText((finals.join(" ")+" "+interim).trim());
       if(o.autoStop){ clearTimeout(tSil); tSil=setTimeout(stopNow,o.autoStop); }  // đọc xong một từ, im lặng một chút thì tự dừng
     };
-    rec.onerror=e=>{ lastErr=e.error; started=true; dbg("error "+e.error); };
+    rec.onerror=e=>{ if(!cur())return; lastErr=e.error; started=true; dbg("error "+e.error); };
     rec.onend=()=>{
+      if(!cur())return;
+      ended=true; if(shared) SHARED_BUSY=false;
       dbg("end");
       // đọc đoạn: hết phiên thì nghe tiếp. Đọc từ: không tự bật lại, em bấm micro lại là được.
       if(!stopped&&!o.noRestart&&o.continuous&&!FATAL.includes(lastErr||"")){
@@ -348,7 +380,7 @@ function listen(o){ // o: {continuous,autoStop,maxWait,noRestart,hardMs,onText,o
   if(IOS) tHang=setTimeout(()=>{ if(!started&&!done){ lastErr="hang"; dbg("HANG: micro không phản hồi"); finish(); } },6000);
   if(o.maxWait) tWait=setTimeout(()=>{ if(!gotAny) stopNow(); },o.maxWait);  // chờ mãi không nghe thấy gì thì thôi
   return { stop:stopNow,
-           abort(){ stopped=true; done=true; clr(); try{ rec.onresult=rec.onerror=rec.onend=null; rec.abort(); }catch(_){} } };
+           abort(){ stopped=true; done=true; clr(); try{ rec.onresult=rec.onerror=rec.onend=null; rec.abort(); }catch(_){} if(shared&&!ended){ SHARED=null; SHARED_BUSY=false; } } };
 }
 function micMessage(err){
   if(err==="hang") return "Micro điện thoại bị kẹt.";
@@ -520,10 +552,10 @@ function vFix(){
     F.phase="listening"; F.msg=""; render();
     S.ctl=listen({continuous:true,autoStop:1500,maxWait:10000,noRestart:true,hardMs:1500,
       onText:t=>{const l=document.getElementById("live"); if(l) l.textContent=t||"…";},
-      onDone:({alts,error})=>{
+      onDone:({alts,error,speech})=>{
         S.ctl=null; F.phase="idle";
         let fl=true;
-        if(error||!alts.length){ const f=afterFail(error,"Máy chưa nghe rõ. Em đọc to hơn nhé."); F.msg=f.text; fl=f.reload; }
+        if(error||!alts.length){ const f=afterFail(error,"Máy chưa nghe rõ. Em đọc to hơn nhé.",speech); F.msg=f.text; fl=f.reload; }
         else if(itemCost(x.k==="van"?"van":"tu",x.k==="van"?gradeVan(x.t,alts):gradePhrase(x.t,alts))===0){
           const rec=myFix()[x.b]; rec.items=rec.items.filter(y=>!(y.k===x.k&&y.t===x.t)); rec.dirty=true; saveFix(x.b,rec);
           F.msg="Đúng rồi! “"+x.t+"” đã được cộng lại.";
@@ -674,7 +706,7 @@ function vItems(){
   bindBack();
   const mic=document.getElementById("mic"); if(mic) mic.onclick=()=>listening?S.ctl&&S.ctl.stop():itemListen();
   const nx=document.getElementById("next"); if(nx) nx.onclick=itemNext;
-  const ag=document.getElementById("again"); if(ag) ag.onclick=()=>{R.phase="idle";R.cur=null;R.msg="";if(FRESH&&SESSIONS>0){R.msg="Em bấm micro để đọc lại nhé.";freshRender();}else itemListen();};
+  const ag=document.getElementById("again"); if(ag) ag.onclick=()=>{R.phase="idle";R.cur=null;R.msg="";if(isFresh()&&SESSIONS>0){R.msg="Em bấm micro để đọc lại nhé.";freshRender();}else itemListen();};
   const sk=document.getElementById("skip"); if(sk) sk.onclick=()=>{ if(!R.best) R.best=R.kind==="van"?gradeVan(R.items[R.i],[]):gradePhrase(R.items[R.i],[]); itemNext(); };
 }
 function itemListen(){
@@ -682,9 +714,9 @@ function itemListen(){
   R.phase="listening"; R.msg=""; render();
   S.ctl=listen({continuous:true,autoStop:1500,maxWait:10000,noRestart:true,hardMs:1500,
     onText:t=>{const l=document.getElementById("live"); if(l) l.textContent=t||"…";},
-    onDone:({alts,error})=>{
+    onDone:({alts,error,speech})=>{
       S.ctl=null;
-      if(error||!alts.length){ const f=afterFail(error,"Em chưa nói gì, hoặc máy chưa nghe rõ. Bấm micro và đọc to hơn nhé."); R.phase="idle"; R.msg=f.text; f.reload?freshRender():render(); return; }
+      if(error||!alts.length){ const f=afterFail(error,"Em chưa nói gì, hoặc máy chưa nghe rõ. Bấm micro và đọc to hơn nhé.",speech); R.phase="idle"; R.msg=f.text; f.reload?freshRender():render(); return; }
       R.tries++;
       const cur=R.kind==="van"?gradeVan(R.items[R.i],alts):gradePhrase(R.items[R.i],alts);
       R.cur=cur; if(!R.best||itemCost(R.kind,cur)<itemCost(R.kind,R.best)) R.best=cur;
@@ -731,7 +763,7 @@ function vPara(){
   </div>`;
   bindBack();
   const mic=document.getElementById("mic"); if(mic) mic.onclick=()=>listening?S.ctl&&S.ctl.stop():paraListen();
-  const ag=document.getElementById("again"); if(ag) ag.onclick=()=>{P.phase="idle";P.cur=null;P.msg="";if(FRESH&&SESSIONS>0){P.msg="Em bấm micro để đọc lại nhé.";freshRender();}else paraListen();};
+  const ag=document.getElementById("again"); if(ag) ag.onclick=()=>{P.phase="idle";P.cur=null;P.msg="";if(isFresh()&&SESSIONS>0){P.msg="Em bấm micro để đọc lại nhé.";freshRender();}else paraListen();};
   const fi=document.getElementById("finish"); if(fi) fi.onclick=finalize;
 }
 function paraListen(){
@@ -745,9 +777,9 @@ function paraListen(){
       const live=r.st.map((s,i)=>i<=last&&s==="ok"?"got":"");
       const pt=document.getElementById("paraText"); if(pt) pt.innerHTML=paraHtml(P,live);
     },
-    onDone:({text,error})=>{
+    onDone:({text,error,speech})=>{
       S.ctl=null;
-      if(error||!text){ const f=afterFail(error,"Em chưa nói gì, hoặc máy chưa nghe rõ. Bấm micro và đọc to hơn nhé."); P.phase="idle"; P.msg=f.text; f.reload?freshRender():render(); return; }
+      if(error||!text){ const f=afterFail(error,"Em chưa nói gì, hoặc máy chưa nghe rõ. Bấm micro và đọc to hơn nhé.",speech); P.phase="idle"; P.msg=f.text; f.reload?freshRender():render(); return; }
       P.tries++;
       const r=align(P.target,words(text));
       const w=P.target.map((x,i)=>({w:x,st:r.st[i]}));
@@ -849,7 +881,7 @@ function vResult(){
 /* =====================  KHỞI ĐỘNG  ===================== */
 window.addEventListener("online",flushQueue);
 document.addEventListener("visibilitychange",()=>{ if(document.hidden&&S.ctl){ S.ctl.abort(); S.ctl=null; if(S.screen==="items"){S.run.phase="idle";render();} if(S.screen==="para"){S.para.phase="idle";render();} if(S.screen==="fix"){S.fix.phase="idle";render();} } });
-window.__tdl={norm,toneless,align,gradeVan,gradePhrase,summarize,BAI,S,CONFIG};
+window.__tdl={listen,afterFail,norm,toneless,align,gradeVan,gradePhrase,summarize,BAI,S,CONFIG};
 CONFIG.STUDENTS=CONFIG.STUDENTS.map(x=>x.normalize("NFC").trim());
 S.name=String(S.name||"").normalize("NFC").trim();
 if(!CONFIG.STUDENTS.includes(S.name)) S.name="";
@@ -858,7 +890,7 @@ try{ // quay lại đúng chỗ đang đọc sau khi trang tự tải lại
   const rs=JSON.parse(ssGet("tdl-resume")||"null"); ssDel("tdl-resume");
   if(rs&&S.name&&["items","para","fix"].includes(rs.screen)){ S.screen=rs.screen; S.bai=rs.bai; S.step=rs.step; S.res=rs.res||{}; S.run=rs.run; S.para=rs.para; S.fix=rs.fix; dbg("khôi phục "+rs.screen); }
 }catch(_){}
-if(DEBUG) dbg("UA "+navigator.userAgent.slice(0,90)+" | iOS="+IOS);
+if(DEBUG) dbg("UA "+navigator.userAgent.slice(0,60)+" | iOS="+IOS+" | cách nghe="+iosMode);
 render(); flushQueue(); syncFix();
 </script>
 </body>
