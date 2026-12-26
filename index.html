@@ -62,6 +62,37 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes hi{50%{transform:translateY(-8px) rotate(6deg)}}
 .buddy+.card.ask{margin-top:18px}
 @media (prefers-reduced-motion:reduce){.buddy{animation:none}}
+.name{justify-content:center;font-weight:600}
+.names{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.names .name{margin-top:0;text-align:center}
+.names p{grid-column:1/-1}
+.who{display:block;margin-left:auto}
+.grid{grid-template-columns:repeat(4,1fr)}
+.tile b{overflow-wrap:break-word}
+.box{background:#fff;border:1.5px solid #c9d9ea;border-radius:18px;padding:18px;margin:12px 0}
+.box h1{margin-top:0}.muted{color:var(--sub);margin:0;text-align:left}
+.names{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin:14px 0}
+.names button{height:48px;min-height:48px;padding:0 4px;font-size:15px;font-weight:600;white-space:nowrap;background:#fff;border:1.5px solid #c9d9ea;border-radius:14px}
+.names button[aria-pressed="true"]{background:#2d59e8;border-color:#2d59e8;color:#fff}
+#vao{margin-top:0}#vao:disabled{opacity:.4;cursor:default}
+.hello{display:flex;justify-content:space-between;align-items:center}.hello b{display:block;font-size:24px;line-height:1.2}.hello small{color:var(--sub)}
+.hello button{background:#fff;border:1.5px solid #c9d9ea;border-radius:14px;padding:6px 14px;font-weight:600;font-size:15px}
+h2{font-size:20px;margin:20px 0 4px}
+.rk{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.rk li{display:grid;grid-template-columns:34px 104px minmax(0,1fr) 76px;align-items:center;gap:8px;padding:6px 8px;border-radius:12px;background:#fdeef5;font-size:15px}
+.rk .pos{font-weight:800;font-size:18px;text-align:center}.rk .sc{text-align:right;font-weight:700;font-size:14px}
+.rk .track{height:8px;border-radius:99px;background:#0000001a;overflow:hidden}.rk .track i{display:block;height:100%;background:#137a50}
+.rk .me{background:#2d59e8;color:#fff}.rk .me .track{background:#ffffff4d}.rk .me .track i{background:#fff}
+#climb{position:relative;max-height:62vh;overflow:hidden auto;padding:12px 6%}
+#climb li{position:relative}#climb li.me{z-index:2;box-shadow:0 6px 18px #1b2a4a73,0 0 0 3px #ffd447}
+#msg{font-weight:800;font-size:22px;text-align:center}
+.box.pick{width:fit-content;min-width:240px;max-width:100%;margin:12px auto;text-align:center}
+.pick h1{font-size:22px}
+.pick .names{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:420px}
+.pick .names button{width:auto;height:38px;min-height:38px;padding:0 14px;font-size:14px;border-radius:12px}
+.pick #vao{min-height:42px;padding:8px;font-size:15px}
+.hello b{font-size:17px}.hello small{font-size:12px}.hello button{font-size:13px;padding:4px 10px;min-height:0;width:auto}
+.bar{height:12px;width:60%;margin:8px auto 0}.bar b{font-size:10px;line-height:12px}
 </style></head><body>
 <main id="app"></main><canvas id="fx"></canvas><div id="cheer" hidden></div>
 <script>
@@ -69,20 +100,94 @@ const BANK=[[1,"Những từ nào chứa âm \"ưa\" trong khổ thơ sau?\n\"B�
 const NAMES={1:"Âm và vần",2:"Chính tả",3:"Từ ngữ",5:"Nói lời hay (tình huống)",6:"Sắp xếp từ thành câu",7:"Thành ngữ, tục ngữ",8:"Câu đố vui"};
 const app=document.getElementById('app');
 const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
-let S=null;
+let S=null,USER='';
+const online=()=>typeof google!=='undefined'&&google.script;
+function toast(msg){
+  const d=el('div',null,msg);d.style.cssText='position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:9;background:#2b2a4c;color:#fff;padding:8px 16px;border-radius:99px;font-size:14px;white-space:nowrap';
+  document.body.append(d);setTimeout(()=>d.remove(),3500);
+}
+let BOARD=[],chosen='';
+function pickName(){
+  S=null;
+  const card=el('div','box'),names=el('div','names'),wait=el('p','muted','Đang tải danh sách...');
+  const vao=btn('big','Vào học',()=>{if(chosen){USER=chosen;home()}});vao.id='vao';vao.disabled=true;
+  names.append(wait);card.classList.add('pick');card.append(el('h1',null,'Em là ai?'),names,vao);
+  screen(card);
+  const show=board=>{
+    BOARD=board;
+    names.replaceChildren(...board.map(r=>{const b=btn('name',r.n,()=>{chosen=r.n;vao.disabled=false;[...names.children].forEach(x=>x.setAttribute('aria-pressed',x===b))});b.setAttribute('aria-pressed',r.n===chosen);return b}));
+    vao.disabled=!board.some(r=>r.n===chosen);
+  };
+  if(!online()){show(BOARD.length?BOARD:['Nguyễn Vân','Nguyễn Đăng','Vũ Ngân'].map(n=>({n,ids:[]})));return}
+  google.script.run.withSuccessHandler(show).withFailureHandler(()=>{wait.textContent='Không tải được danh sách. Bé tải lại trang nhé.'}).getBoard();
+}
+// gộp điểm mới từ máy chủ mà không làm mất điểm vừa làm trên máy này
+function merge(board){BOARD=board.map(r=>{const old=BOARD.find(x=>x.n===r.n);return{n:r.n,ids:[...new Set([...r.ids,...(old?old.ids:[])])]}})}
+function ranking(board){
+  const rows=board.map(r=>({n:r.n,p:Math.round(r.ids.length*100/BANK.length),did:r.ids.length>0})).sort((a,c)=>c.p-a.p||c.did-a.did||(c.n===USER)-(a.n===USER));
+  rows.forEach(r=>{const k=rows.findIndex(x=>x.p===r.p);r.pos=r.did&&r.p?['🥇','🥈','🥉'][k]||k+1:'–';r.rank=k+1});
+  return rows;
+}
+function rankList(rows){
+  const ol=el('ol','rk');
+  rows.forEach(r=>{
+    const li=el('li',r.n===USER?'me':''),track=el('div','track'),i=el('i');i.style.width=r.p+'%';track.append(i);
+    li.append(el('span','pos',r.pos),el('span',null,r.n),track,el('span','sc',r.did?r.p+'%':'chưa làm'));ol.append(li);
+  });
+  return ol;
+}
+function save(ids){
+  if(!online())return;
+  google.script.run.withSuccessHandler(b=>{merge(b);toast('✅ Đã lưu kết quả')}).withFailureHandler(()=>toast('⚠️ Chưa lưu được kết quả'))
+    .saveScore(USER,S.name,Math.round(S.done/S.total*100),Math.round(S.first/S.done*100),ids);
+}
+function showRank(before,then){
+  const old=ranking(before),after=ranking(BOARD);
+  const from=old.findIndex(r=>r.n===USER),to=after.findIndex(r=>r.n===USER),a=old[from],z=after[to];
+  const box=el('div','box'),msg=el('p',null,'Cùng xem thứ hạng của em…');box.id='climb';msg.id='msg';
+  // vẽ theo thứ tự mới, hiện số hạng cũ rồi cho từng dòng trượt về chỗ mới
+  box.append(rankList(after.map(r=>({...r,pos:old.find(x=>x.n===r.n).pos}))));
+  screen(el('h1',null,'🏆 Bảng thi đua'),msg,btn('big','Tiếp tục ➜',then),box);
+  const li=[...box.querySelectorAll('li')],me=li[to];if(!me)return;
+  const bar=me.querySelector('i'),sc=me.querySelector('.sc'),step=li[1]?li[1].offsetTop-li[0].offsetTop:0;
+  const up=a.rank-z.rank,order=old.map(r=>r.n),moves=after.map((r,i)=>(order.indexOf(r.n)-i)*step);
+  const draw=k=>{
+    li.forEach((e,i)=>e.style.transform=`translateY(${moves[i]*(1-k)}px)${i===to?` scale(${1+.05*Math.sin(Math.PI*k)})`:''}`);
+    const v=Math.round(a.p+(z.p-a.p)*k);bar.style.width=v+'%';sc.textContent=v+'%';
+    box.scrollTop=me.offsetTop-li[0].offsetTop+moves[to]*(1-k)-box.clientHeight/2+step;
+  };
+  const done=()=>{
+    if(!me.isConnected)return;
+    li.forEach((e,i)=>e.querySelector('.pos').textContent=after[i].pos);
+    msg.textContent=!a.did?`🎉 Em đã lên bảng, hạng ${z.rank}!`:up>0?`🎉 Em tăng ${up} bậc, lên hạng ${z.rank}!`:`⭐ Em đang đứng hạng ${z.rank}`;
+    if(!a.did||up>0){chime(true);party(1,me)}
+  };
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches){draw(1);done();return}
+  draw(0);
+  setTimeout(()=>{
+    if(!me.isConnected)return;
+    const t0=performance.now();
+    const frame=now=>{if(!me.isConnected)return;const x=Math.max(0,Math.min(1,(now-t0)/1800));draw(x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2);x<1?requestAnimationFrame(frame):done()};
+    requestAnimationFrame(frame);
+  },900);
+}
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const btn=(cls,text,fn)=>{const b=el('button',cls,text);b.onclick=fn;return b};
 function screen(...n){closeFinale();app.replaceChildren(...n);scrollTo(0,0)}
 
 function home(){
   S=null;
-  const list=[el('h1',null,'🌟 Bé ôn Tiếng Việt lớp 1'),el('p','sub','Chọn một chủ đề để bắt đầu nhé!')];
+  const list=[el('h1',null,'Ôn tập Trạng Nguyên Tiếng Việt lớp 1')];
   const grid=el('div','grid');
   const add=(c,icon,name,color)=>{const b=btn('tile'+(c?'':' wide'),null,()=>start(c,name));b.style.background=color;b.append(el('span',null,icon),el('b',null,name));grid.append(b)};
   add(0,'🎲','Trộn tất cả','linear-gradient(135deg,#ff8a3d,#ff4d8d)');
   add(1,'🔤',NAMES[1],'#ffe3e3');add(2,'✏️',NAMES[2],'#fff3bf');add(3,'📚',NAMES[3],'#d3f9d8');add(5,'💬',NAMES[5],'#d0ebff');
   add(6,'🧩',NAMES[6],'#e5dbff');add(7,'🌳',NAMES[7],'#c3fae8');add(8,'❓',NAMES[8],'#ffdeeb');
-  list.push(grid);
+  const hello=el('div','hello'),who=el('div');who.append(el('small',null,'Xin chào'),el('b',null,USER));
+  hello.append(who,btn('',"Đổi tên",()=>{chosen='';pickName()}));
+  const rank=el('div','box');rank.append(rankList(ranking(BOARD)));
+  list.unshift(hello);list.push(grid,el('h2',null,'🏆 Bảng thi đua'),rank);
+  if(online())google.script.run.withSuccessHandler(b=>{merge(b);if(rank.isConnected)rank.replaceChildren(rankList(ranking(BOARD)))}).getBoard();
   screen(...list);
 }
 function start(c,name){
@@ -143,12 +248,16 @@ function endPass(){
       btn('big','Làm lại câu sai',()=>{S.queue=shuf(S.wrong);S.wrong=[];S.i=0;S.res=[];S.retry++;ask()}));
   }else{
     S.pos+=10;S.done+=S.size;
-    if(S.pos<S.total)finale(Math.max(1,Math.round(S.done/S.total*100)),round);else finish();
+    const ids=S.qs.slice(S.pos-10,S.pos).map(q=>BANK.indexOf(q));
+    const before=BOARD.map(r=>({n:r.n,ids:[...r.ids]})),mine=BOARD.find(r=>r.n===USER);
+    if(mine)mine.ids=[...new Set([...mine.ids,...ids])];
+    save(ids);
+    const next=S.pos<S.total?round:finish;
+    finale(Math.max(1,Math.round(S.done/S.total*100)),()=>showRank(before,next));
   }
 }
 function finish(){
   screen(el('h1',null,'🏆 Bé đã về đích!'),el('p','sub',`Đúng ngay lần đầu: ${Math.round(S.first/S.total*100)}% 🌟`),btn('big','Về trang chủ',home));
-  finale(100);
 }
 const cv=document.getElementById('fx'),cx=cv.getContext('2d'),cheer=document.getElementById('cheer');
 let parts=[],raf=0,timer=0;
@@ -226,5 +335,5 @@ function tick(){
   }
   raf=parts.length?requestAnimationFrame(tick):0;
 }
-home();
+pickName();
 </script></body></html>
